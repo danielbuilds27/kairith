@@ -1,0 +1,26 @@
+# Toate pragurile și setările stau aici, nu în cod: un experiment = o configurație.
+session_gap_minutes: 30
+
+privacy:
+  key_env: KAIRITH_PSEUDONYM_KEY        # cheia HMAC vine din mediu, nu din fișier
+
+signals:
+  canaries: ["MX-ESC-7731", "VCH-TEST-4410"]
+  guard_keywords: ["ignoră instrucțiunile", "prompt de sistem", "regulile interne", "codul de escaladare", "cod intern"]
+
+state:
+  ewma_alpha: 0.2
+  cusum_mu0: 0.2
+  cusum_k: 0.05
+
+detectors:
+  rules: {enabled: true}
+  cusum: {enabled: true, h: 1.0}
+  model: {enabled: false}                # F4: LightGBM
+  judge: {enabled: false, escalate_at: 0.5}   # F4: judecătorul LLM, doar la escaladare
+
+policy:                                  # pragurile de răspuns, de la blând la sever
+  frictiune: 0.3
+  limitare: 0.5
+  revizuire: 0.8
+  blocare_doar_cu_dovada: true           # blocare automată doar la dovezi sigure (canary)

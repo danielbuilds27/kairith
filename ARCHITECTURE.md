@@ -1,0 +1,77 @@
+# Arhitectura Kairith
+
+## Fluxul datelor
+
+```mermaid
+flowchart LR
+    APP[Aplicația clientului] -->|cerere| GW[gateway]
+    GW -->|răspuns| APP
+    GW <--> LLM[Furnizorul LLM]
+    GW -.->|eveniment, asincron| IN[ingest]
+    IN --> PR[privacy] --> SG[signals] --> ST[state] --> DT[detect] --> EX[explain] --> RS[respond]
+    RS -.->|decizia curentă| GW
+    ST --> DB[(storage)]
+    RS --> DS[dashboard]
+```
+
+Un eveniment intră pe stânga, o decizie iese pe dreapta. Calea rapidă a gateway-ului doar citește decizia deja calculată, deci utilizatorul nu așteaptă analiza.
+
+## Componentele
+
+| # | Folder | Rolul | Primește → întoarce | Faza | Roadmap |
+| --- | --- | --- | --- | --- | --- |
+| 1 | `ingest/` | citește evenimentele și le împarte în sesiuni | fișier sau flux → `Event` cu `session_id` | F0–F3 | N04, N09 |
+| 2 | `privacy/` | pseudonimizează ID-urile și IP-urile, înainte de orice | `Event` → `Event` | gata | N34, N38 |
+| 3 | `signals/` | măsoară semnale ieftine pe fiecare eveniment | `Event` → `Signals` | F1–F4 | N07, N11, N20, N25 |
+| 4 | `state/` | memoria fiecărei entități | `EntityState` + `Event` + `Signals` → `EntityState` | F3–F5 | N09, N10, N27 |
+| 5 | `detect/` | scoruri de risc, în cascadă | `EntityState` → scor 0..1 | F1–F4 | N10, N15, N23 |
+| 6 | `explain/` | motivele deciziei | `EntityState` + scoruri → motive | F4 | N36 |
+| 7 | `respond/` | acțiunea gradată | scor + `EntityState` → acțiune | F4–F5 | N36 |
+| 8 | `gateway/` | proxy HTTP, calea rapidă și cea asincronă | cerere → răspuns + eveniment | F5 | N39, N40 |
+| 9 | `storage/` | arhiva evenimentelor și a deciziilor | `Event`, `Decision` → tabele | F3, F5 | N26 |
+| 10 | `dashboard/` | interfața analistului | decizii → ecrane | F5 | N47 |
+| 11 | `eval/` | metrici, împărțiri, experimente | rezultate → tabele pentru teză | F1, F4, F6 | N17, N48 |
+| 12 | `bench/` | datele: KairithBench | configurație → evenimente + etichete | F3 | N49 |
+| 13 | `demo/magazinx/` | ținta atacată | mesaj → răspuns | F3 | N24 |
+
+## De ce structura asta
+
+1. **Folderele urmează fluxul datelor.** Fiecare răspunde la o singură întrebare: de unde vin datele, ce măsor, ce știu despre cont, cât de suspect e, de ce și ce fac. Găsești orice în câteva secunde, iar o eroare are o singură casă.
+2. **Un singur contract: `schema.py`.** Componentele își transmit doar aceste tipuri, deci schimbi o implementare fără să atingi restul: dicționar → Redis, reguli → LightGBM. Pentru teză, ablațiile devin banale: oprești un detector din configurație.
+3. **Produsul e separat de cercetare.** `src/kairith` nu importă niciodată din `eval/` sau `bench/`. La livrare împachetezi doar produsul, iar comisia vede clar unde e sistemul și unde sunt experimentele.
+4. **Configurația stă în afara codului.** Pragurile sunt în `configs/`; un experiment înseamnă o configurație și un seed, deci se poate reface oricând.
+5. **Securitatea nu are versiune 0.** Pseudonimizarea e completă de la început, iar blocarea automată cere o dovadă sigură.
+6. **Scheletul merge din prima zi.** Nu pornești niciodată de la pagina goală: înlocuiești o variantă simplă cu una bună, iar testul îți spune când ai terminat.
+
+## Granițele
+
+- `src/kairith`: produsul. Depinde doar de el însuși.
+- `eval/`: cercetarea. Importă din `kairith`, niciodată invers.
+- `bench/`: generatorul de date, un proiect separat.
+- `demo/magazinx/`: ținta atacată, folosită în experimente și în demo.
+- `thesis/`: doar figuri și tabele generate din `results/`.
+
+## Cum crește proiectul
+
+| Faza | Ce schimbi |
+| --- | --- |
+| F0–F1 | `ingest/` (linii stricate, sesiuni), `state/entity.py` (EWMA), `signals/behavior.py` (refuzuri), `eval/metrics.py` |
+| F2 | `signals/embeddings.py`, `signals/guards.py` (Prompt Guard 2) |
+| F3 | `storage/` (SQLite), `eval/splits.py`, `demo/magazinx/`, `bench/` |
+| F4 | `detect/` (CUSUM, model, judecător), ritmul în `signals/behavior.py`, scurgerile semantice, `eval/run_experiment.py` |
+| F5 | `gateway/`, `state/store.py` (Redis), `dashboard/`, `deploy/` |
+| F6–F7 | doar `eval/` și `thesis/`: rulezi, măsori, scrii |
+
+## Jurnalul deciziilor
+
+Când iei o decizie nouă, o adaugi aici cu motivul ei: comisia te va întreba „de ce”.
+
+| # | Decizia | De ce |
+| --- | --- | --- |
+| D1 | Python pentru tot sistemul | ecosistemul ML; Go doar dacă măsori că gateway-ul e gâtul de sticlă |
+| D2 | Starea în memorie până în F5, apoi Redis | aceeași interfață, deci trecerea nu atinge restul codului |
+| D3 | Cascadă: ieftin peste tot, judecătorul doar la escaladare | costul apelurilor LLM |
+| D4 | HMAC cu cheie pentru identificatori | un SHA-256 simplu pe IP-uri se inversează prin încercări |
+| D5 | Blocare automată doar cu dovadă sigură | o alarmă falsă blochează un client nevinovat |
+| D6 | `eval/` separat de `src/` | produsul nu depinde de experimente |
+| D7 | SQLite → PostgreSQL | simplitate în teză, robustețe în produs |

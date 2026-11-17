@@ -1,0 +1,15 @@
+# Faza F5 (modulul 9.3): sistemul complet, pornit cu `docker compose up`.
+# Deocamdată e doar planul serviciilor; le activezi pe măsură ce le construiești.
+services:
+  redis:
+    image: redis:7
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-schimba-ma}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+  # gateway:   (F5) build: .., command: uvicorn kairith.gateway.app:create_app --factory
+  # worker:    (F5)
+  # dashboard: (F5) streamlit run src/kairith/dashboard/app.py
+volumes:
+  pgdata:
