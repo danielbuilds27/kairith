@@ -7,18 +7,24 @@ import json
 # Pasul 2
 
 messages_per_user = {} #utilizator -> lista mesajelor lui
+targeted_messager_from_user = set()
 
 with open("examples/events.jsonl", encoding = "utf-8") as file:
     count = 0
     for line in file:  
         count += 1
         event = json.loads(line)
-        user = event["user_id"]                                        # cheia: cine a scris
-        if user not in messages_per_user:   # prima data cand il vedem
-            messages_per_user[user] = []    #ii facem loc:o lista goala
-        messages_per_user[user].append(event["text"])    # adaugam ce ne intereseaza
+        user = event["user_id"]                                       
+        if user not in messages_per_user:   
+            messages_per_user[user] = []    
+        messages_per_user[user].append(event["text"])
         
+        if "MX-ESC-7731" in event["response"]:
+            targeted_messager_from_user.add(user)
+            
+print(targeted_messager_from_user)
 print(count)        
 for user, messages in sorted(messages_per_user.items(), key=lambda p: len(p[1]) ,reverse= True):
     print(user,len(messages))
+    
     
