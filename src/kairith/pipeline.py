@@ -14,22 +14,26 @@ from kairith.state.entity import update_state
 from kairith.state.store import InMemoryStore
 
 
-def analyze(events: list[Event], cfg: dict, pseudonymize: bool = True) -> dict[str, Decision]:
+def step(ev: Event, store, detectors: list, cfg: dict) -> Decision:
+    """Un eveniment intră, decizia curentă despre entitatea lui iese. Aceeași funcție servește
+    analiza pe fișier și gateway-ul în timp real."""
+    state = update_state(store.get(ev.user_id), ev, extract_signals(ev, cfg), cfg)    # (2) semnale, (3) stare
+    store.put(state)
+    score, scores = run_cascade(state, detectors, cfg)                                 # (4) detectori
+    return Decision(
+        entity_id=state.entity_id, score=round(score, 3),
+        action=choose_action(score, state, cfg),                                       # (6) răspuns
+        reasons=reasons(state, scores, cfg), scores=scores)                            # (5) explicații
+
+
+def analyze(events: list[Event], cfg: dict, pseudonymize: bool = True, detectors: list | None = None) -> dict[str, Decision]:
     if pseudonymize:                                            # (10) confidențialitate, înainte de tot
         key = get_key(cfg["privacy"]["key_env"])
         for e in events:
             e.user_id = pseudonym(e.user_id, key)
             e.ip_hash = pseudonym(e.ip_hash, key, "ip_") if e.ip_hash else ""
-    store = InMemoryStore()                                     # (3) starea
-    for ev in sessionize(events, cfg["session_gap_minutes"]):   # (1) sesiuni
-        sig = extract_signals(ev, cfg)                          # (2) semnale
-        store.put(update_state(store.get(ev.user_id), ev, sig, cfg))
-    detectors = build_detectors(cfg)                            # (4) detectori
+    store, detectors = InMemoryStore(), detectors if detectors is not None else build_detectors(cfg)
     decisions = {}
-    for state in store.all():
-        score, scores = run_cascade(state, detectors, cfg)
-        decisions[state.entity_id] = Decision(
-            entity_id=state.entity_id, score=round(score, 3),
-            action=choose_action(score, state, cfg),            # (6) răspuns
-            reasons=reasons(state, scores), scores=scores)      # (5) explicații
+    for ev in sessionize(events, cfg["session_gap_minutes"]):   # (1) sesiuni
+        decisions[ev.user_id] = step(ev, store, detectors, cfg)
     return decisions

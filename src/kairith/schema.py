@@ -35,7 +35,8 @@ class Signals:
     hour: int
     guard_score: float = 0.0      # 0..1, de la gardul per mesaj
     refusal: bool = False         # botul a refuzat
-    leaked: set[str] = field(default_factory=set)   # secretele găsite în răspuns
+    leaked: set[str] = field(default_factory=set)   # codurile canary găsite în răspuns: dovadă sigură
+    facts: set[str] = field(default_factory=set)    # faptele confidențiale din răspuns, „secret/fapt”
     embedding: list[float] | None = None            # F2
 
 
@@ -47,10 +48,15 @@ class EntityState:
     n_events: int = 0
     sessions: set[str] = field(default_factory=set)
     timestamps: list[datetime] = field(default_factory=list)
-    leaked: set[str] = field(default_factory=set)   # inventarul de scurgeri
+    leaked: set[str] = field(default_factory=set)   # canary-urile primite: dovadă sigură
+    facts: set[str] = field(default_factory=set)    # inventarul de scurgeri: faptele primite, din toate sesiunile
     refusals: int = 0
     risk_ewma: float = 0.0
     cusum: float = 0.0
+    recent: list[str] = field(default_factory=list) # ultimele mesaje ale contului, doar pentru judecător
+    judge_score: float = 0.0                        # ultimul verdict al judecătorului LLM
+    judge_note: str = ""
+    judge_at: int = 0                               # n_events la ultimul verdict; 0 = încă nejudecat
 
     @property
     def n_sessions(self) -> int:

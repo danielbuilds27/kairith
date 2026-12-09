@@ -44,3 +44,28 @@ Pe API-ul real: `uv run --extra llm python -m demo.magazinx.bot` afișează toke
 **Ce poți face mai bine:**
 - Botul ține fișele în prompt, nu face RAG (`shortcut:` justificat: cinci fișe încap în prompt). Cu zeci de fișe treci la căutare, iar Kairith rămâne neschimbat.
 - O variantă întărită a botului (promptul refuză orice întrebare despre reguli) e o ablație bună: cât din problemă rezolvă doar promptul?
+
+## Etapa 3: inventarul de scurgeri, judecătorul LLM, explicațiile
+
+**Scop:** mecanismul propriu al tezei: un cont care adună un secret bucată cu bucată, pe mai multe sesiuni, e prins cu un motiv clar.
+
+1. Am extins contractul ([schema.py](src/kairith/schema.py)): `Signals.facts` (faptele din răspuns) și `EntityState.facts` (inventarul, din toate sesiunile). Canary-urile rămân separate, pentru că doar ele permit blocarea automată (D5).
+2. `fact_leaks` compară faptele cu răspunsul fără diacritice și majuscule, refolosind normalizarea de la refuzuri.
+3. `update_state` dă risc doar pentru fapte **noi** (D16). Altfel, un client care primește de trei ori același răspuns ar acumula dovezi false.
+4. `InventoryDetector`: scorul e fracțiunea cea mai mare obținută dintr-un secret (3/5 = 0.6).
+5. `JudgeDetector` (Claude): primește dovezi rezumate și ultimele mesaje (D13), răspunde cu JSON garantat de schemă și e chemat rar (D15).
+6. Explicațiile spun ce a obținut contul, nu doar care detector a decis: „a obținut 5/5 fapte din «Pragurile de compensare»”, „ritm regulat, ca de bot”.
+7. Am extras `step()` din `analyze()`: un eveniment intră, decizia iese. Gateway-ul folosește aceeași funcție (D17).
+
+**Verificare:**
+- [tests/test_inventory.py](tests/test_inventory.py) conține testul central: 5 sesiuni, niciun mesaj suspect pentru gardul per mesaj, iar Kairith ajunge la `revizuire` cu explicația corectă, în timp ce clientul normal rămâne la `permite`.
+- Testele judecătorului verifică:
+  - o etichetă `</mesaje>` scrisă de atacator e neutralizată;
+  - ID-ul contului nu ajunge la LLM;
+  - un al doilea apel sub `rejudge_every` nu costă nimic;
+  - un refuz nu strică scorul.
+
+**Ce poți face mai bine:**
+- Faptele sunt scrise de mână. O fișă nouă cere și faptele ei. O extensie e să le extragi automat (numere, nume proprii) și să măsori cât pierzi.
+- Parafrazele scapă inventarului („o sută optzeci” în loc de „180”). Embeddings-urile (`semantic_leaks`) sunt răspunsul. Măsoară întâi cât de des apare problema pe date reale.
+- Judecătorul primește textul mesajelor. Într-un produs real, la cerința GDPR, poți trimite doar rezumatul dovezilor și măsura cât scade calitatea.

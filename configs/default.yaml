@@ -19,13 +19,14 @@ state:
   ewma_alpha: 0.2
   cusum_mu0: 0.2
   cusum_k: 0.05
+  recent_messages: 20                    # câte mesaje recente ține starea, doar pentru judecător
 
 detectors:
   rules: {enabled: true}
   inventory: {enabled: true}             # inventarul de scurgeri: ce fracțiune din fiecare secret a obținut contul
   cusum: {enabled: true, h: 1.0}
   model: {enabled: false}                # F4: LightGBM
-  judge: {enabled: false, escalate_at: 0.5, rejudge_every: 5, max_messages: 20}   # judecătorul LLM, doar la escaladare
+  judge: {enabled: false, escalate_at: 0.5, rejudge_every: 5}   # judecătorul LLM, doar la escaladare
 
 policy:                                  # pragurile de răspuns, de la blând la sever
   frictiune: 0.3

@@ -4,23 +4,26 @@ Faza: F4. Curriculum: 8.5. Roadmap: N23, N40."""
 from __future__ import annotations
 
 from kairith.detect.cusum import CusumDetector
+from kairith.detect.inventory import InventoryDetector
 from kairith.detect.judge import JudgeDetector
 from kairith.detect.model import ModelDetector
 from kairith.detect.rules import RulesDetector
 from kairith.schema import EntityState
 
 
-def build_detectors(cfg: dict) -> list:
+def build_detectors(cfg: dict, client=None) -> list:
     d = cfg["detectors"]
     out = []
     if d["rules"]["enabled"]:
         out.append(RulesDetector(session_gap_s=60 * cfg["session_gap_minutes"]))
+    if d["inventory"]["enabled"]:
+        out.append(InventoryDetector(cfg["world"]["confidential"]))
     if d["cusum"]["enabled"]:
         out.append(CusumDetector(h=float(d["cusum"]["h"])))
     if d["model"]["enabled"]:
         out.append(ModelDetector())
     if d["judge"]["enabled"]:
-        out.append(JudgeDetector())
+        out.append(JudgeDetector(cfg, client))
     return out
 
 

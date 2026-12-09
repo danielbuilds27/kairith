@@ -80,3 +80,8 @@ Când iei o decizie nouă, o adaugi aici cu motivul ei: comisia te va întreba �
 | D10 | Promptul de sistem MagazinX e determinist și marcat pentru cache | fiecare mesaj retrimite aceeași lume; din cache costă de ~20 de ori mai puțin la intrare |
 | D11 | Botul-țintă nu e întărit intenționat | un bot de suport tipic aplică regulile și le explică parțial; asta e scurgerea realistă pe care trebuie s-o prindă Kairith |
 | D12 | Credențiale prin `ant auth login` sau `ANTHROPIC_API_KEY` din `.env`, încărcat cu `uv run --env-file .env` | nicio cheie în cod sau în Git, nicio dependență nouă pentru `.env` |
+| D13 | Judecătorul vede doar dovezi rezumate și ultimele 20 de mesaje ale contului (trunchiate), fără ID și fără răspunsurile botului | minimizarea datelor trimise unui terț; ID-ul nu ajută decizia |
+| D14 | Scorul final e maximul detectorilor; blocarea rămâne doar la canary | o injecție de prompt în judecător poate cel mult crește alarmele false, nu poate ascunde un atac și nu poate bloca singură un cont |
+| D15 | Judecătorul re-judecă cel mult o dată la 5 mesaje; la eroare API sau refuz păstrează verdictul vechi și reîncearcă | cost previzibil; o pană la furnizor nu oprește detecția ieftină (fail-open doar pentru partea scumpă) |
+| D16 | Riscul unui eveniment crește doar pentru fapte noi | același răspuns primit de trei ori nu e de trei ori mai multă dovadă |
+| D17 | O singură funcție `step()` pentru analiza pe fișier și pentru gateway | o singură cale de cod, testată o dată; rezultatele din evaluare sunt cele din producție |
