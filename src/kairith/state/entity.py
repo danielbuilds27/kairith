@@ -8,13 +8,8 @@ from kairith.schema import EntityState, Event, Signals
 
 
 def ewma(previous: float, value: float, alpha: float) -> float:
-    """Media mobilă exponențială.
-
-    Versiunea 0: întoarce valoarea anterioară, adică nu învață nimic.
-    TODO(F1, modul 1.5): alpha * value + (1 - alpha) * previous.
-    Testul: tests/test_todo.py::test_ewma
-    """
-    return previous
+    """Media mobilă exponențială: valoarea nouă cântărește alpha, memoria 1 - alpha."""
+    return alpha * value + (1 - alpha) * previous
 
 
 def update_state(state: EntityState, ev: Event, sig: Signals, cfg: dict) -> EntityState:

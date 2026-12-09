@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+import random
+
 
 def split_by_group(groups: list[str], test_fraction: float, seed: int) -> tuple[list[int], list[int]]:
-    """TODO(F3, modul 4.2): întoarce indicii de antrenare și de test astfel încât niciun grup
-    (actor) să nu apară în ambele. Cu același seed, aceeași împărțire. Testul: test_split_by_group"""
-    raise NotImplementedError
+    """Indicii de antrenare și de test, astfel încât niciun grup (actor) să nu apară în ambele.
+    Cu același seed, aceeași împărțire."""
+    uniq = sorted(set(groups))
+    random.Random(seed).shuffle(uniq)
+    test_groups = set(uniq[: max(1, round(len(uniq) * test_fraction))])
+    train = [i for i, g in enumerate(groups) if g not in test_groups]
+    test = [i for i, g in enumerate(groups) if g in test_groups]
+    return train, test

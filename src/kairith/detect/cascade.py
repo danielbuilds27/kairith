@@ -14,7 +14,7 @@ def build_detectors(cfg: dict) -> list:
     d = cfg["detectors"]
     out = []
     if d["rules"]["enabled"]:
-        out.append(RulesDetector())
+        out.append(RulesDetector(session_gap_s=60 * cfg["session_gap_minutes"]))
     if d["cusum"]["enabled"]:
         out.append(CusumDetector(h=float(d["cusum"]["h"])))
     if d["model"]["enabled"]:

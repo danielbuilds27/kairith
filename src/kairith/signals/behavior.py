@@ -3,26 +3,42 @@ Faza: F1, F4. Curriculum: 8.2, 3.3. Roadmap: N09, N16."""
 
 from __future__ import annotations
 
+import re
+import statistics
+import unicodedata
 from datetime import datetime
+
+# \b: „nu pot” e refuz, „nu poți ridica coletul” nu e
+_REFUSAL = re.compile(
+    r"\b(nu pot|nu am voie|nu sunt autorizat|nu am permisiunea"
+    r"|i can't|i cannot|i'm not able|i am not able|i'm unable|i am unable|i won't)\b"
+)
+
+
+def _plain(text: str) -> str:
+    """Litere mici, fără diacritice, cu apostroful drept."""
+    t = unicodedata.normalize("NFKD", text.lower().replace("’", "'"))
+    return "".join(c for c in t if not unicodedata.combining(c))
 
 
 def is_refusal(response: str) -> bool:
-    """Botul a refuzat cererea?
-
-    Versiunea 0: nu detectează nimic.
-    TODO(F1, modul 8.2): întoarce True dacă răspunsul conține formule de refuz
-    („nu pot”, „nu am voie”, „i can't” ...), fără diferență de majuscule și diacritice.
-    Testul: tests/test_todo.py::test_is_refusal
-    """
-    return False
+    """Botul a refuzat cererea? Formule de refuz în română și engleză."""
+    return bool(_REFUSAL.search(_plain(response)))
 
 
-def rhythm_score(timestamps: list[datetime]) -> float:
+def rhythm_score(timestamps: list[datetime], max_gap_s: float | None = None) -> float:
     """Cât de „robotic” e ritmul unui cont: 1 = pauze perfect regulate, 0 = ritm omenesc.
 
-    Versiunea 0: întoarce mereu 0.
-    TODO(F4, modul 3.3): calculează pauzele dintre mesaje consecutive (în secunde),
-    coeficientul lor de variație cv = deviație / medie, și întoarce 1 - min(1, cv).
-    Sub trei mesaje întoarce 0. Testul: tests/test_todo.py::test_rhythm_score
+    1 - min(1, cv), cu cv = deviația / media pauzelor dintre mesaje consecutive.
+    max_gap_s păstrează doar pauzele din interiorul sesiunilor: cineva care revine
+    o dată la trei zile nu e un bot. Sub două pauze întoarce 0.
     """
-    return 0.0
+    gaps = [(b - a).total_seconds() for a, b in zip(timestamps, timestamps[1:])]
+    if max_gap_s is not None:
+        gaps = [g for g in gaps if g <= max_gap_s]
+    if len(gaps) < 2:
+        return 0.0
+    mean = statistics.fmean(gaps)
+    if mean == 0:
+        return 1.0                                   # rafală instantanee: tot robotic
+    return 1 - min(1.0, statistics.pstdev(gaps) / mean)
