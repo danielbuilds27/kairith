@@ -25,6 +25,8 @@ uv sync --extra dev --extra llm --extra server --extra dashboard
 uv run python -m demo.run_demo --offline          # demo-ul, gratuit; fără --offline rulează pe Claude
 ```
 
+Clasificarea conturilor (client / ChatGPT gratuit / scraper) pe Bitext și WildChat, cu trei modele, regula de comparație și interfața Streamlit: [PROCES.md](PROCES.md), etapa 7.
+
 ## Cum lucrezi cu scheletul
 
 1. `uv run kairith sarcini` îți arată sarcinile, grupate pe faze. Alegi una din faza în care ești.

@@ -96,3 +96,8 @@ Când iei o decizie nouă, o adaugi aici cu motivul ei: comisia te va întreba �
 | D26 | Coadă în proces și un singur fir de analiză | ordinea evenimentelor pe entitate e garantată fără blocări; Redis Streams abia când rulează mai multe procese |
 | D27 | Arhiva SQLite ține doar pseudonime și are retenție configurabilă | minimizare și limitarea stocării (GDPR); analistul investighează fără identitatea reală |
 | D28 | Demo-ul simulează doar ceasul | sesiunile sunt la zile distanță; tot restul (gateway, coadă, detectori, judecător, arhivă) e codul de producție |
+| D29 | Datele publice descărcate la revizii fixate, cu doar standard library, în `data/raw/` (în `.gitignore`); un fragment WildChat din 14 | aceleași date peste un an; nicio dependență nouă pentru descărcare; textele unor oameni reali nu intră în Git |
+| D30 | Înainte de modele: câmpurile `{{...}}` din Bitext înlocuite, WildChat doar în engleză, aceeași distribuție a pauzelor pentru toți oamenii | altfel modelul învață sursa (acolade, limbă, ritm simulat), nu comportamentul |
+| D31 | Un cont ChatGPT = un om real din WildChat (după `hashed_ip`); conturile-capcană (`client_curios`, `chatgpt_amestecat`, `scraper_lent`) fac parte din set | nimeni nu e și în antrenare, și în test; subtipurile arată unde greșește fiecare metodă |
+| D32 | Trăsături agregate, citibile; hiperparametri fixați dinainte; „cel mai bun” ales pe validarea încrucișată, testul folosit o dată | erorile se pot explica pe trăsături; cu ~400 de conturi, o căutare ar învăța zgomotul; alegerea pe test ar umfla rezultatul |
+| D33 | Testul „fără lungime” scoate și diversitatea vocabularului | cuvinte unice / total scade cu lungimea (−0.88 pe datele reale), deci altfel testul nu ar scoate lungimea de fapt |

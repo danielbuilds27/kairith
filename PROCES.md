@@ -151,6 +151,57 @@ Pe API-ul real: `uv run --extra llm python -m demo.magazinx.bot` afișează toke
 - Un antet `Retry-After` la `429`.
 - Recalibrarea pragurilor din feedback-ul „alarmă falsă”: tabela există, bucla nu.
 
+## Etapa 7: clasificarea conturilor (client, ChatGPT gratuit, scraper)
+
+**Scop:** un magazin plătește fiecare mesaj al asistentului și vrea să semnaleze conturile care îl folosesc ca pe un ChatGPT gratuit sau pentru scraping. Problema e de clasificare pe cont, cu trei clase, și cere:
+- date publice (Bitext pentru clienți, WildChat pentru ChatGPT), cel puțin 500 de conturi, scraperii simulați;
+- Logistic Regression, Random Forest și XGBoost, comparate cu o regulă simplă;
+- matricea de confuzie, precision, recall și F1;
+- analiza erorilor și o interfață Streamlit.
+
+1. **Datele** ([clasificare/date.py](clasificare/date.py), [configs/clasificare.yaml](configs/clasificare.yaml)):
+   - descărcate o dată, la revizii fixate (`sha`), cu doar standard library; un singur fragment WildChat din 14 (~180 MB) ajunge (D29);
+   - **clienți** (400): sesiuni de 1–4 mesaje Bitext, o sesiune = o problemă; 10% pun și o întrebare în afara subiectului, luată de la oameni din WildChat care *nu* au cont ChatGPT în set (`client_curios`);
+   - **ChatGPT gratuit** (150): un cont = un om real din WildChat (grupat după `hashed_ip`, 3–60 conversații în engleză), o conversație = o sesiune; 30% pun și 1–3 întrebări de suport (`chatgpt_amestecat`);
+   - **scraperi** (60): parcurg catalogul în ordine; cei rapizi cu 1–2 șabloane la 3–8 s, cei lenți (`scraper_lent`, 30%) cu formulări variate și ritm de om (D31);
+   - 610 conturi, cu id-uri neutre (`a0000`), amestecate. `hashed_ip` nu e scris nicăieri.
+2. **Ce am corectat la date înainte de orice model** (D30):
+   - Bitext lasă câmpuri ca `{{Order Number}}` în 25% din mesaje: le-am înlocuit cu valori plauzibile, altfel modelul învață „are acolade”;
+   - WildChat e multilingv: doar engleza, altfel modelul învață limba;
+   - pauzele din sesiune vin din aceeași distribuție pentru toți oamenii, ca ritmul să nu trădeze sursa.
+3. **Trăsăturile** ([clasificare/features.py](clasificare/features.py)): 13, agregate pe cont și citibile de un om (volum, lungime, ponderea mesajelor de suport, a cererilor „scrie / tradu / explică”, a codului, diversitatea vocabularului, cât se repetă începutul mesajelor, ritmul). Modelul nu vede textul brut. `ritm` refolosește `rhythm_score` din Kairith.
+4. **Regula** (`rule`): ce ar scrie un inginer fără ML. Lungimea medie peste 150 de caractere sau cereri tipice ChatGPT dau „ChatGPT”, 20+ mesaje dau „scraper”.
+5. **Antrenarea** ([clasificare/train.py](clasificare/train.py)), D32:
+   - 70/30 stratificat, pe conturi;
+   - hiperparametri fixați dinainte, ponderi egale pe clase;
+   - modelul „cel mai bun” ales pe validarea încrucișată din antrenare, testul folosit o dată.
+6. **Analiza erorilor**: erorile pe subtip, importanța prin permutare, contul cu contul (primul mesaj, probabilitatea) și un test fără trăsăturile care depind de lungime.
+7. **Interfața** ([clasificare/app.py](clasificare/app.py)): comparația, matricea de confuzie pe metodă, conturile greșite cu mesajele lor, importanțele și un cont scris de mână, clasificat de toate modelele.
+
+**Ce a arătat prima rulare** (seed 7, 183 de conturi în test):
+
+| metodă | macro F1 | clienți semnalați greșit |
+|---|---|---|
+| regula | 0.887 | 4/120 |
+| Logistic Regression | 0.989 | 0/120 |
+| Random Forest | 0.972 | 2/120 |
+| XGBoost | 0.977 | 1/120 |
+
+- Regula greșește exact unde te aștepți: clienții curioși (4/19; o singură întrebare lungă le urcă media), conturile ChatGPT amestecate și oamenii din WildChat care scriu scurt.
+- *Suspiciunea, verificată:* trăsătura cea mai importantă era `diversitate`. Cuvinte unice / total scade însă cu lungimea textului (corelație −0.88 cu numărul de caractere), deci e lungime deghizată. Am mutat-o în grupul scos la ablație (D33). Fără nicio trăsătură care depinde de lungime, modelele rămân la 0.93: clasificarea nu stă doar pe lungime.
+- Singura eroare a modelului ales e un scraper lent, prezis client cu p = 0.53.
+
+**Limitele, de spus la susținere:**
+- Un scor de 0.99 spune că sursele se separă ușor, nu că problema e rezolvată. Bitext e sintetic și scurt, scraperii sunt ai noștri, deci clasa „scraper” e cât de grea am făcut-o noi.
+- Testul are doar 18 scraperi, din care 4 lenți: o eroare mută F1 cu câteva puncte. Abaterea de pe validarea încrucișată e în tabel.
+- Pragurile regulii vin din cunoașterea domeniului, dar le-am scris după ce am văzut că Bitext nu depășește 92 de caractere. Nu sunt reglate pe test, dar nici complet oarbe.
+
+**Ce poți face mai bine:**
+- Mai multe seed-uri (împărțiri) și intervale de încredere, ca în `eval/`.
+- Un set de test din altă sursă (de ex. alt fragment WildChat și alt set de suport, cum e un forum real), ca să măsori cât din scor e sursa.
+- Trăsături din text (TF-IDF sau embeddings) comparate cu cele agregate: câștigă scor, pierd explicabilitate.
+- O căutare de hiperparametri cu validare încrucișată imbricată, dacă setul crește.
+
 ## Cum rulezi tot
 
 Credențiale Claude, o singură dată, într-un terminal al tău:
@@ -158,13 +209,16 @@ Credențiale Claude, o singură dată, într-un terminal al tău:
 - sau, alternativ, o cheie API în `.env` (`ANTHROPIC_API_KEY=...`) și `uv run --env-file .env ...`.
 
 ```bash
-uv sync --extra dev --extra llm --extra server --extra dashboard
-uv run pytest                                                        # 34 de teste, fără rețea
+uv sync --extra dev --extra llm --extra server --extra dashboard --extra ml   # XGBoost pe macOS: brew install libomp
+uv run pytest                                                        # 39 de teste, fără rețea
 uv run python -m demo.run_demo --offline                             # repetiția, gratuită
 uv run python -m demo.run_demo                                       # demo-ul pe Claude: botul și judecătorul reali
 KAIRITH_DB=data/demo.db uv run streamlit run src/kairith/dashboard/app.py
 uv run python -m bench.generate --scale 0.1 --yes                    # bench mic pe Claude (~235 de apeluri)
 uv run python -m eval.run_experiment data/kairithbench/v1            # tabelul tezei
+uv run python -m clasificare.date                                    # etapa 7: descarcă (~200 MB) și construiește conturile
+uv run python -m clasificare.train                                   # regula + 3 modele + analiza erorilor
+uv run python -m streamlit run clasificare/app.py                    # interfața
 ```
 
 ## Ce nu a fost verificat

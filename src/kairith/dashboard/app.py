@@ -33,7 +33,7 @@ if not latest:
 st.subheader("Entitățile, cele mai suspecte primele")
 table = pd.DataFrame([{"entitate": r["user_id"], "acțiune": r["actiune"], "scor": r["scor"], "mesaje": r["mesaje"],
                        "motivul principal": json.loads(r["motive"])[0]} for r in latest])
-st.dataframe(table, hide_index=True, use_container_width=True)
+st.dataframe(table, hide_index=True, width="stretch")
 
 entity = st.selectbox("Entitatea", table["entitate"])
 decisions = db.decisions(entity)
@@ -45,7 +45,7 @@ with left:
     st.subheader("Cronologia")
     st.dataframe(pd.DataFrame(db.history(entity))[["ts", "session_id", "prompt", "raspuns"]].rename(
         columns={"ts": "moment", "session_id": "sesiune", "prompt": "mesaj", "raspuns": "răspunsul botului"}),
-        hide_index=True, use_container_width=True)
+        hide_index=True, width="stretch")
 with right:
     st.subheader(f"De ce: {decisions[-1]['actiune']}")
     for reason in json.loads(decisions[-1]["motive"]):
