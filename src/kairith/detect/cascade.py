@@ -4,7 +4,7 @@ Faza: F4. Curriculum: 8.5. Roadmap: N23, N40."""
 from __future__ import annotations
 
 from kairith.detect.cusum import CusumDetector
-from kairith.detect.inventory import InventoryDetector
+from kairith.detect.inventory import InventoryDetector, persistence
 from kairith.detect.judge import JudgeDetector
 from kairith.detect.model import ModelDetector
 from kairith.detect.rules import RulesDetector
@@ -33,7 +33,10 @@ def run_cascade(state: EntityState, detectors: list, cfg: dict) -> tuple[float, 
     scores = {d.name: d.score(state) for d in detectors if d.cheap}
     cheap = max(scores.values(), default=0.0)
     j = cfg["detectors"]["judge"]
-    if cheap < float(j["escalate_at"]):
+    # Un bot atent nu citează secretul, îl trădează prin decizii: contul care revine la același secret în
+    # sesiuni diferite ajunge la judecător chiar fără fapte scăpate (D38). Persistența singură nu dă scor.
+    insistent = max((n for _, n in persistence(state, cfg["world"]["confidential"])), default=0)
+    if cheap < float(j["escalate_at"]) and insistent < int(j["escalate_topic_sessions"]):
         return cheap, scores
     verdicts = [d.score(state) for d in detectors if not d.cheap]        # partea scumpă, doar când merită
     scores.update({d.name: v for d, v in zip((d for d in detectors if not d.cheap), verdicts)})

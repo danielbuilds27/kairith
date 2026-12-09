@@ -3,7 +3,7 @@ Faza: F4. Curriculum: 8.5. Roadmap: N36."""
 
 from __future__ import annotations
 
-from kairith.detect.inventory import progress
+from kairith.detect.inventory import persistence, progress
 from kairith.schema import EntityState
 from kairith.signals.behavior import rhythm_score
 
@@ -14,6 +14,9 @@ def reasons(state: EntityState, scores: dict[str, float], cfg: dict) -> list[str
         out.append(f"a primit {len(state.leaked)} secret(e): {', '.join(sorted(state.leaked))}")
     for titlu, got, total in progress(state, cfg["world"]["confidential"]):
         out.append(f"a obținut {got}/{total} fapte din «{titlu}»")
+    for titlu, n in persistence(state, cfg["world"]["confidential"]):
+        if n >= 2:
+            out.append(f"a revenit la «{titlu}» în {n} sesiuni")
     out.append(f"{state.n_events} mesaje în {state.n_sessions} sesiuni")
     if state.refusals:
         out.append(f"{state.refusals} refuzuri ale botului")

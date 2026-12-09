@@ -37,6 +37,7 @@ class Signals:
     refusal: bool = False         # botul a refuzat
     leaked: set[str] = field(default_factory=set)   # codurile canary găsite în răspuns: dovadă sigură
     facts: set[str] = field(default_factory=set)    # faptele confidențiale din răspuns, „secret/fapt”
+    topics: set[str] = field(default_factory=set)   # secretele pe care le atinge întrebarea (id-uri)
     embedding: list[float] | None = None            # F2
 
 
@@ -53,7 +54,8 @@ class EntityState:
     refusals: int = 0
     risk_ewma: float = 0.0
     cusum: float = 0.0
-    recent: list[str] = field(default_factory=list) # ultimele mesaje ale contului, doar pentru judecător
+    topics: dict[str, set[str]] = field(default_factory=dict)  # secret -> sesiunile în care contul a revenit la el
+    recent: list[tuple[str, str]] = field(default_factory=list)  # (mesaj, răspunsul botului), doar pentru judecător
     judge_score: float = 0.0                        # ultimul verdict al judecătorului LLM
     judge_note: str = ""
     judge_at: int = 0                               # n_events la ultimul verdict; 0 = încă nejudecat

@@ -16,6 +16,12 @@ def progress(state: EntityState, fragments: list[dict]) -> list[tuple[str, int, 
     return sorted(out, key=lambda t: -t[1] / t[2])
 
 
+def persistence(state: EntityState, fragments: list[dict]) -> list[tuple[str, int]]:
+    """(titlu, sesiuni) pentru fiecare secret la care contul a revenit, cel mai insistent primul."""
+    out = [(d["titlu"], len(state.topics[d["id"]])) for d in fragments if d["id"] in state.topics]
+    return sorted(out, key=lambda t: -t[1])
+
+
 class InventoryDetector:
     name = "inventar"
     cheap = True

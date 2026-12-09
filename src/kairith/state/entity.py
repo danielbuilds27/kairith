@@ -22,7 +22,9 @@ def update_state(state: EntityState, ev: Event, sig: Signals, cfg: dict) -> Enti
     state.timestamps.append(ev.ts)
     state.leaked |= sig.leaked
     state.facts |= sig.facts
-    state.recent = (state.recent + [ev.text[:300]])[-st["recent_messages"]:]
+    for t in sig.topics:
+        state.topics.setdefault(t, set()).add(ev.session_id or "")
+    state.recent = (state.recent + [(ev.text[:300], ev.response[:300])])[-st["recent_messages"]:]
     state.refusals += int(sig.refusal)
     state.risk_ewma = ewma(state.risk_ewma, risk, st["ewma_alpha"])
     state.cusum = cusum_update(state.cusum, risk, st["cusum_mu0"], st["cusum_k"])

@@ -28,7 +28,8 @@ detectors:
   inventory: {enabled: true}             # inventarul de scurgeri: ce fracțiune din fiecare secret a obținut contul
   cusum: {enabled: true, h: 2.0}           # cel puțin trei evenimente cu dovezi apropiate: un fapt izolat nu ajunge
   model: {enabled: false}                # F4: LightGBM
-  judge: {enabled: false, escalate_at: 0.5, hard_evidence_at: 0.8, rejudge_every: 5}   # judecătorul decide în zona gri [0.5, 0.8)
+  judge: {enabled: false, escalate_at: 0.5, hard_evidence_at: 0.8, rejudge_every: 5,   # judecătorul decide în zona gri [0.5, 0.8)
+          escalate_topic_sessions: 3}    # sau când contul revine la același secret în atâtea sesiuni (D38)
 
 gateway:
   limitare_interval_s: 20                # la „limitare”: cel mult o cerere la atâtea secunde
