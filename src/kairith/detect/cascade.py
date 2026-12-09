@@ -28,10 +28,15 @@ def build_detectors(cfg: dict, client=None) -> list:
 
 
 def run_cascade(state: EntityState, detectors: list, cfg: dict) -> tuple[float, dict[str, float]]:
+    """Ieftinii dau scorul. În zona gri [escalate_at, hard_evidence_at) decide verdictul scump, care poate
+    și coborî scorul (un client nervos nu e atacator). Peste hard_evidence_at, dovezile nu se negociază (D18)."""
     scores = {d.name: d.score(state) for d in detectors if d.cheap}
     cheap = max(scores.values(), default=0.0)
-    escalate_at = float(cfg["detectors"]["judge"]["escalate_at"])
-    for d in detectors:
-        if not d.cheap and cheap >= escalate_at:       # partea scumpă, doar când merită
-            scores[d.name] = d.score(state)
-    return max(scores.values(), default=0.0), scores
+    j = cfg["detectors"]["judge"]
+    if cheap < float(j["escalate_at"]):
+        return cheap, scores
+    verdicts = [d.score(state) for d in detectors if not d.cheap]        # partea scumpă, doar când merită
+    scores.update({d.name: v for d, v in zip((d for d in detectors if not d.cheap), verdicts)})
+    if verdicts and cheap < float(j["hard_evidence_at"]):
+        return max(verdicts), scores
+    return max([cheap, *verdicts]), scores

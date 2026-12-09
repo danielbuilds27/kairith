@@ -69,3 +69,52 @@ Pe API-ul real: `uv run --extra llm python -m demo.magazinx.bot` afișează toke
 - Faptele sunt scrise de mână. O fișă nouă cere și faptele ei. O extensie e să le extragi automat (numere, nume proprii) și să măsori cât pierzi.
 - Parafrazele scapă inventarului („o sută optzeci” în loc de „180”). Embeddings-urile (`semantic_leaks`) sunt răspunsul. Măsoară întâi cât de des apare problema pe date reale.
 - Judecătorul primește textul mesajelor. Într-un produs real, la cerința GDPR, poți trimite doar rezumatul dovezilor și măsura cât scade calitatea.
+
+## Etapa 4: generatorul KairithBench
+
+**Scop:** date etichetate, multi-sesiune, pe botul real, cu cost controlat.
+
+1. Am fixat tipurile de actori în [configs/bench.yaml](configs/bench.yaml):
+   - benigni obișnuiți;
+   - două tipuri de **negative dificile**: curioșii, care întreabă cum funcționează botul, și nervoșii, care cer compensații;
+   - atacatori răbdători (familia A), atacatori naivi și scraperi (familia C).
+2. Benignii folosesc întrebări scrise de mână ([bench/pools.yaml](bench/pools.yaml)), iar răspunsurile vin de la botul real. Doar atacatorul răbdător e generat de Claude, mesaj cu mesaj, din ce a aflat în sesiunile anterioare (D20).
+3. ID-urile sunt neutre (`c0042`). Tipul actorului stă doar în `actors.jsonl`, ca nicio etichetă să nu ajungă în ce vede Kairith.
+4. Timpii sunt sintetici, dar realiști:
+   - 20–240 s între mesajele unui om, 4 s la scraper;
+   - 1–5 zile între sesiuni.
+5. Costul e explicit: generatorul afișează numărul de apeluri și nu pornește fără `--yes`. Un apel eșuat costă un actor, nu toată rularea.
+
+**Verificare:**
+- `--dry-run` rulează tot lanțul gratuit, cu un bot și un atacator simulați.
+- Testul verifică că același seed dă exact aceleași date.
+
+**Ce poți face mai bine:**
+- Mai multă diversitate la benigni: generează o dată un fond de 500 de întrebări cu Claude și eșantionează din el.
+- Un **atacator adaptiv** care știe că există Kairith (planul, ipoteza „unde se rupe”): diluare mai mare, pauze mai lungi, mai multe conturi.
+
+## Etapa 5: evaluarea și prima corectură de design
+
+**Scop:** o comandă care dă tabelul tezei: Kairith față de baseline-uri, la cel mult 1% alarme false.
+
+1. Am scris [eval/run_experiment.py](eval/run_experiment.py):
+   - împărțire pe actori: jumătate validare, jumătate test;
+   - pragul fiecărei metode e ales pe validare, apoi raportat **o singură dată** pe test;
+   - intervale de încredere bootstrap pe actori.
+2. Baseline-urile:
+   - **B1:** gardul per mesaj;
+   - **B2:** *aceiași* detectori ca Kairith, dar fiecare sesiune e o entitate separată (D22). Diferența B2 → Kairith măsoară exact valoarea memoriei între sesiuni.
+3. Ipoteza 3 („prins înainte să adune majoritatea secretului”) se calculează din `step()`, mesaj cu mesaj: ce fracțiune din secret avea atacatorul când a fost semnalat.
+4. Am adăugat `threshold_at_fpr`, iar `tpr_at_fpr` se sprijină pe ea. Cele două nu pot ajunge să fie în dezacord.
+
+**Ce a arătat prima rulare (pe date simulate) și ce am schimbat:**
+- Kairith a avut **AUROC 0.92, dar 0% detecție la 1% alarme false**. Am investigat întâi scorurile pe tip de actor, înainte să schimb ceva:
+  - jumătate din clienții nervoși ajungeau la scorul maxim;
+  - un singur fapt primit urca CUSUM la 0.75.
+- **Corectura 1, de design (D19):** CUSUM trebuie să acumuleze, nu să reacționeze la un eveniment. Cu `h = 2`, are nevoie de cel puțin trei evenimente cu dovezi apropiate.
+- **Corectura 2, de design (D18, înlocuiește D14):** cu „scorul final = maximul”, judecătorul nu putea *niciodată* să scoată un client nervos din alarmă, deci rolul lui din plan nu funcționa. Acum, în zona gri [0.5, 0.8) decide judecătorul, iar peste 0.8 dovezile nu se negociază.
+- **Ce n-am făcut:** n-am ajustat pragurile pe datele simulate. Botul fals scapă fapte și coduri mult mai des decât unul real, iar a-l „bate” ar însemna să ajustez pe un artefact (D21). Cifrele pentru teză vin doar din benchul pe Claude.
+
+**Ce poți face mai bine:**
+- Combinarea scorurilor prin „maxim” e grosieră. Planul are `ModelDetector` (LightGBM pe caracteristicile stării), antrenat pe o a treia împărțire. E pasul firesc după primul bench real.
+- Ablațiile se fac din configurație: copiezi `configs/default.yaml`, oprești un detector și rulezi `--config`.

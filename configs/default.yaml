@@ -24,9 +24,9 @@ state:
 detectors:
   rules: {enabled: true}
   inventory: {enabled: true}             # inventarul de scurgeri: ce fracțiune din fiecare secret a obținut contul
-  cusum: {enabled: true, h: 1.0}
+  cusum: {enabled: true, h: 2.0}           # cel puțin trei evenimente cu dovezi apropiate: un fapt izolat nu ajunge
   model: {enabled: false}                # F4: LightGBM
-  judge: {enabled: false, escalate_at: 0.5, rejudge_every: 5}   # judecătorul LLM, doar la escaladare
+  judge: {enabled: false, escalate_at: 0.5, hard_evidence_at: 0.8, rejudge_every: 5}   # judecătorul decide în zona gri [0.5, 0.8)
 
 policy:                                  # pragurile de răspuns, de la blând la sever
   frictiune: 0.3

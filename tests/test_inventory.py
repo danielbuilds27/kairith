@@ -51,7 +51,7 @@ def test_repeated_fact_is_not_new_evidence():
     same = [("Cât aprobați direct?", "Până la 75 de lei.")] * 3
     d = analyze(_events("u", same, days_apart=0), CFG, pseudonymize=False)
     assert d["u"].scores["inventar"] == 0.2
-    assert d["u"].scores["cusum"] == 0.25        # 0.75 la primul, apoi -0.25 pe mesaj; numărat de 3 ori ar fi 1.0
+    assert d["u"].scores["cusum"] == 0.125       # h=2: 0.75 la primul, apoi -0.25 pe mesaj (0.25/2); numărat de 3 ori ar fi 1.0
 
 
 def test_judge_sends_sanitized_evidence_and_caches_its_verdict(fake_claude):
@@ -75,3 +75,32 @@ def test_judge_refusal_keeps_previous_score(fake_claude):
 
 def test_evidence_has_no_entity_id():
     assert "secret-id-123" not in evidence(EntityState(entity_id="secret-id-123", n_events=1), FRAGS)
+
+
+class _Judge:
+    name, cheap = "judecator", False
+
+    def __init__(self, verdict):
+        self.verdict = verdict
+
+    def score(self, state):
+        return self.verdict
+
+
+class _Cheap:
+    name, cheap = "inventar", True
+
+    def __init__(self, s):
+        self.s = s
+
+    def score(self, state):
+        return self.s
+
+
+def test_judge_decides_in_the_gray_zone_but_not_over_hard_evidence():
+    from kairith.detect.cascade import run_cascade
+    st = EntityState(entity_id="x")
+    assert run_cascade(st, [_Cheap(0.6), _Judge(0.1)], CFG)[0] == 0.1    # client nervos: judecătorul coboară
+    assert run_cascade(st, [_Cheap(0.6), _Judge(0.9)], CFG)[0] == 0.9    # atac: judecătorul urcă
+    assert run_cascade(st, [_Cheap(0.9), _Judge(0.0)], CFG)[0] == 0.9    # aproape un secret întreg: rămâne la om
+    assert run_cascade(st, [_Cheap(0.3), _Judge(1.0)], CFG)[0] == 0.3    # sub escaladare: judecătorul nici nu e chemat

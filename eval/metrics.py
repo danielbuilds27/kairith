@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 
 def _split(y: list[int], scores: list[float]) -> tuple[list[float], list[float]]:
     pos = [s for t, s in zip(y, scores) if t == 1]
@@ -20,12 +22,16 @@ def auroc(y: list[int], scores: list[float]) -> float:
     return wins / (len(pos) * len(neg))
 
 
+def threshold_at_fpr(y: list[int], scores: list[float], fpr_target: float) -> float:
+    """Cel mai mic prag (un cont e semnalat când scorul ≥ prag) la care rata alarmelor false
+    rămâne cel mult fpr_target. Cel mai mic prag dă cea mai mare detecție. inf dacă nu există."""
+    _, neg = _split(y, scores)
+    ok = [t for t in set(scores) if sum(n >= t for n in neg) / len(neg) <= fpr_target]
+    return min(ok, default=math.inf)
+
+
 def tpr_at_fpr(y: list[int], scores: list[float], fpr_target: float) -> float:
-    """Cea mai mare rată de detecție pentru care rata alarmelor false rămâne cel mult fpr_target.
-    Un cont e semnalat când scorul lui e cel puțin pragul; încercăm ca prag fiecare scor."""
-    pos, neg = _split(y, scores)
-    best = 0.0
-    for t in set(scores):
-        if sum(n >= t for n in neg) / len(neg) <= fpr_target:
-            best = max(best, sum(p >= t for p in pos) / len(pos))
-    return best
+    """Cea mai mare rată de detecție pentru care rata alarmelor false rămâne cel mult fpr_target."""
+    pos, _ = _split(y, scores)
+    t = threshold_at_fpr(y, scores, fpr_target)
+    return sum(p >= t for p in pos) / len(pos)

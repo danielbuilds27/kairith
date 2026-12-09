@@ -51,11 +51,13 @@ class JudgeDetector:
         self.client, self.llm = client, cfg["llm"]
         self.world = cfg["world"]
         self.every = int(cfg["detectors"]["judge"]["rejudge_every"])
+        self.calls = 0                             # pentru costul din evaluare (ipoteza 2)
 
     def score(self, state: EntityState) -> float:
         if state.judge_at and state.n_events - state.judge_at < self.every:
             return state.judge_score               # dovezile s-au schimbat prea puțin: nu plătim alt apel
         import anthropic
+        self.calls += 1
         try:
             resp = self.client.beta.messages.create(
                 model=self.llm["model"],
