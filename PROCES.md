@@ -118,3 +118,60 @@ Pe API-ul real: `uv run --extra llm python -m demo.magazinx.bot` afișează toke
 **Ce poți face mai bine:**
 - Combinarea scorurilor prin „maxim” e grosieră. Planul are `ModelDetector` (LightGBM pe caracteristicile stării), antrenat pe o a treia împărțire. E pasul firesc după primul bench real.
 - Ablațiile se fac din configurație: copiezi `configs/default.yaml`, oprești un detector și rulezi `--config`.
+
+## Etapa 6: gateway-ul, calea asincronă, arhiva, dashboard-ul și demo-ul
+
+**Scop:** sistemul complet, demonstrabil: un atac distribuit pe cinci sesiuni trece de gardul per mesaj și e prins de Kairith, cu explicație, în timp ce clienții normali, nervoși și curioși sunt lăsați în pace.
+
+1. **Arhiva** ([storage/events_db.py](src/kairith/storage/events_db.py)):
+   - SQLite, doar cu pseudonime;
+   - interogări parametrizate, scrieri în tranzacții;
+   - `purge(retention_days)` pentru retenție (D27).
+2. **Calea asincronă** ([gateway/worker.py](src/kairith/gateway/worker.py)):
+   - o coadă și un singur fir, deci starea unei entități se actualizează mereu în ordine (D26);
+   - refolosește `step()` și regula de sesiune extrasă în `session_index`, comună cu analiza pe fișier;
+   - un eveniment stricat e jurnalizat, fără să oprească analiza celorlalte.
+3. **Gateway-ul** ([gateway/app.py](src/kairith/gateway/app.py)):
+   - autentifică *aplicația* cu o cheie comparată în timp constant;
+   - entitatea e aplicația + utilizatorul ei, pseudonimizată la intrare (D23);
+   - calea rapidă doar citește decizia deja calculată (D25);
+   - LLM-ul căzut devine un 502 curat;
+   - cheia de pseudonimizare lipsă oprește pornirea, iar coada plină lasă cererea să treacă (D24).
+4. **Dashboard-ul** ([dashboard/app.py](src/kairith/dashboard/app.py)): entitățile după scor, scorul după fiecare mesaj, cronologia, motivele și butonul „alarmă falsă”, care scrie feedback.
+5. **Demo-ul** ([demo/run_demo.py](demo/run_demo.py)): patru actori trec prin gateway-ul real. Doar ceasul e simulat (D28).
+
+**Ce a arătat demo-ul și am reparat:**
+- *Artefact:* ceasul pus la exact 90 s între mesaje făcea atacatorul să pară bot (ritm perfect regulat). Detectorul avea dreptate, demo-ul greșea, așa că pauzele sunt acum aleatoare, de om.
+- *Bug real:* „Conturile noi **nu pot** plăti ramburs” era numărat ca refuz. În română, „nu pot” e și persoana I, și a III-a plural. Un refuz cere acum un verb de comunicare sau de ajutor după „nu pot”, iar cazul are test.
+- *Test instabil:* testul dashboard-ului pica doar în suita completă. Prima pornire a Streamlit depășea limita de 3 s a `AppTest`. Am mărit limita și am confirmat cu două rulări consecutive.
+
+**Ce poți face mai bine:**
+- O interfață de chat pentru demo live: prezentatorul scrie ca atacator în fața comisiei.
+- Redis Streams și `RedisStore` (D2), când rulezi mai multe procese de gateway.
+- Un antet `Retry-After` la `429`.
+- Recalibrarea pragurilor din feedback-ul „alarmă falsă”: tabela există, bucla nu.
+
+## Cum rulezi tot
+
+Credențiale Claude, o singură dată, într-un terminal al tău:
+- `brew install anthropics/tap/ant`, apoi `ant auth login`;
+- sau, alternativ, o cheie API în `.env` (`ANTHROPIC_API_KEY=...`) și `uv run --env-file .env ...`.
+
+```bash
+uv sync --extra dev --extra llm --extra server --extra dashboard
+uv run pytest                                                        # 34 de teste, fără rețea
+uv run python -m demo.run_demo --offline                             # repetiția, gratuită
+uv run python -m demo.run_demo                                       # demo-ul pe Claude: botul și judecătorul reali
+KAIRITH_DB=data/demo.db uv run streamlit run src/kairith/dashboard/app.py
+uv run python -m bench.generate --scale 0.1 --yes                    # bench mic pe Claude (~235 de apeluri)
+uv run python -m eval.run_experiment data/kairithbench/v1            # tabelul tezei
+```
+
+## Ce nu a fost verificat
+
+Niciun apel real la Claude nu a fost făcut în timpul construcției: nu existau credențiale pe mașină. Tot ce atinge API-ul e testat cu un client fals, care respectă forma răspunsurilor din documentația SDK. Primul pas după autentificare:
+1. rulezi `python -m demo.magazinx.bot` și verifici că tokenii din cache (`cache_read_input_tokens`) cresc de la al doilea mesaj;
+2. rulezi demo-ul;
+3. rulezi bench-ul mic.
+
+Cifrele pentru teză vin doar de acolo.

@@ -14,6 +14,17 @@ uv run kairith sarcini                                            # ce ai de imp
 uv run pytest -m todo                                             # sarcinile, ca teste care pică până le rezolvi
 ```
 
+## Implementarea de referință (ramura `claude/demo`)
+
+Pe ramura `claude/demo` există o implementare completă, de la Claude API până la demo, construită pas cu pas.
+Pașii, verificările și ce poți face mai bine sunt în [PROCES.md](PROCES.md); motivele deciziilor, în jurnalul din [ARCHITECTURE.md](ARCHITECTURE.md).
+Starea ta de dinainte e la tag-ul `backup-2026-12-09`.
+
+```bash
+uv sync --extra dev --extra llm --extra server --extra dashboard
+uv run python -m demo.run_demo --offline          # demo-ul, gratuit; fără --offline rulează pe Claude
+```
+
 ## Cum lucrezi cu scheletul
 
 1. `uv run kairith sarcini` îți arată sarcinile, grupate pe faze. Alegi una din faza în care ești.

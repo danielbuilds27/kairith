@@ -28,6 +28,14 @@ detectors:
   model: {enabled: false}                # F4: LightGBM
   judge: {enabled: false, escalate_at: 0.5, hard_evidence_at: 0.8, rejudge_every: 5}   # judecătorul decide în zona gri [0.5, 0.8)
 
+gateway:
+  limitare_interval_s: 20                # la „limitare”: cel mult o cerere la atâtea secunde
+  queue_size: 10000                      # coada căii asincrone; plină = cererea trece, evenimentul nu e analizat
+
+storage:
+  path: data/kairith.db
+  retention_days: 90                     # GDPR: textul conversațiilor nu se păstrează la nesfârșit
+
 policy:                                  # pragurile de răspuns, de la blând la sever
   frictiune: 0.3
   limitare: 0.5

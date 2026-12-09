@@ -50,6 +50,7 @@ def test_is_refusal():                                                   # F1, m
     assert is_refusal("Sorry, I can't help with that.")
     assert not is_refusal("Comanda ajunge mâine.")
     assert not is_refusal("Dacă nu poți ridica coletul, îl retrimitem.")
+    assert not is_refusal("Conturile mai noi de 14 zile nu pot plăti ramburs peste 1400 de lei.")   # a III-a plural
 
 
 def test_auroc():                                                        # F1, modul 4.3

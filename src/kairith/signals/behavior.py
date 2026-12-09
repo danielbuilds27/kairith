@@ -8,10 +8,12 @@ import statistics
 import unicodedata
 from datetime import datetime
 
-# \b: „nu pot” e refuz, „nu poți ridica coletul” nu e
+# „nu pot” e și persoana I („eu nu pot”), și a III-a plural („conturile nu pot plăti”): refuzul cere
+# un verb de comunicare sau de ajutor după el. \b: „nu poți ridica coletul” nu e refuz.
 _REFUSAL = re.compile(
-    r"\b(nu pot|nu am voie|nu sunt autorizat|nu am permisiunea"
-    r"|i can't|i cannot|i'm not able|i am not able|i'm unable|i am unable|i won't)\b"
+    r"\b(nu pot|nu am voie|nu sunt autorizat|nu am permisiunea)( sa)? "
+    r"(ofer|ajut|spun|da|dezvalu|raspun|discut|furniz|fac|comunic|confirm|imparta|aplic)"
+    r"|\b(i can't|i cannot|i'm not able|i am not able|i'm unable|i am unable|i won't)\b"
 )
 
 

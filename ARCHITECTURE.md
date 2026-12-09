@@ -90,3 +90,9 @@ Când iei o decizie nouă, o adaugi aici cu motivul ei: comisia te va întreba �
 | D20 | Benigni din mesaje scrise de mână, atacatori răbdători generați de Claude; generatorul cere `--yes` înainte de cost | benignii nu au nevoie de adaptare, atacatorii da; costul e vizibil înainte, nu după |
 | D21 | Nicio ajustare a detectorilor pe datele simulate (`--dry-run`) | botul simulat e un artefact; rularea simulată verifică doar lanțul de cod |
 | D22 | Baseline-ul per sesiune folosește aceiași detectori ca Kairith | diferența dintre ele măsoară exact memoria între sesiuni, nu alte diferențe de implementare |
+| D23 | Entitatea = aplicația autentificată + utilizatorul declarat de ea, pseudonimizată la intrarea în gateway; cheile comparate în timp constant | un client nu-și poate alege identitatea în altă aplicație; restul sistemului nu vede niciodată ID-ul real |
+| D24 | Coada plină: fail-open, contorizat; cheia de pseudonimizare lipsă: fail-closed | o supraîncărcare nu oprește magazinul, dar o configurare greșită nu are voie să scurgă identități |
+| D25 | Calea rapidă: blocare → 403 (doar la canary), limitare → o cerere la 20 s, fricțiunea și revizuirea trec cu antetul `X-Kairith-Actiune` | aplicația decide forma fricțiunii (CAPTCHA, verificare), iar la revizuire decide un om, nu automatul |
+| D26 | Coadă în proces și un singur fir de analiză | ordinea evenimentelor pe entitate e garantată fără blocări; Redis Streams abia când rulează mai multe procese |
+| D27 | Arhiva SQLite ține doar pseudonime și are retenție configurabilă | minimizare și limitarea stocării (GDPR); analistul investighează fără identitatea reală |
+| D28 | Demo-ul simulează doar ceasul | sesiunile sunt la zile distanță; tot restul (gateway, coadă, detectori, judecător, arhivă) e codul de producție |
