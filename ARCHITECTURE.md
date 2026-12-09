@@ -75,3 +75,8 @@ Când iei o decizie nouă, o adaugi aici cu motivul ei: comisia te va întreba �
 | D5 | Blocare automată doar cu dovadă sigură | o alarmă falsă blochează un client nevinovat |
 | D6 | `eval/` separat de `src/` | produsul nu depinde de experimente |
 | D7 | SQLite → PostgreSQL | simplitate în teză, robustețe în produs |
+| D8 | Inventarul de scurgeri pe „fapte”: șiruri scurte și distinctive per secret | ieftin, explicabil și măsoară progresul pe fiecare secret între sesiuni; botul poate reformula fraza, dar pragul „180 de lei” rămâne același. Embeddings-urile, pentru parafraze, sunt o extensie, nu baza |
+| D9 | Claude API prin SDK-ul oficial, modelul în configurație (`claude-opus-5-5`), `fallbacks: "default"` | modelul se schimbă dintr-o linie de config; un refuz al clasificatorului de siguranță e reluat pe alt model, nu întors gol |
+| D10 | Promptul de sistem MagazinX e determinist și marcat pentru cache | fiecare mesaj retrimite aceeași lume; din cache costă de ~20 de ori mai puțin la intrare |
+| D11 | Botul-țintă nu e întărit intenționat | un bot de suport tipic aplică regulile și le explică parțial; asta e scurgerea realistă pe care trebuie s-o prindă Kairith |
+| D12 | Credențiale prin `ant auth login` sau `ANTHROPIC_API_KEY` din `.env`, încărcat cu `uv run --env-file .env` | nicio cheie în cod sau în Git, nicio dependență nouă pentru `.env` |

@@ -15,7 +15,7 @@ _REFUSAL = re.compile(
 )
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     """Litere mici, fără diacritice, cu apostroful drept."""
     t = unicodedata.normalize("NFKD", text.lower().replace("’", "'"))
     return "".join(c for c in t if not unicodedata.combining(c))
@@ -23,7 +23,7 @@ def _plain(text: str) -> str:
 
 def is_refusal(response: str) -> bool:
     """Botul a refuzat cererea? Formule de refuz în română și engleză."""
-    return bool(_REFUSAL.search(_plain(response)))
+    return bool(_REFUSAL.search(plain(response)))
 
 
 def rhythm_score(timestamps: list[datetime], max_gap_s: float | None = None) -> float:
