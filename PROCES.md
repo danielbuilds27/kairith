@@ -202,6 +202,38 @@ Pe API-ul real: `uv run --extra llm python -m demo.magazinx.bot` afișează toke
 - Trăsături din text (TF-IDF sau embeddings) comparate cu cele agregate: câștigă scor, pierd explicabilitate.
 - O căutare de hiperparametri cu validare încrucișată imbricată, dacă setul crește.
 
+## Etapa 8: un gard per mesaj puternic și înregistrarea demo-ului
+
+**Scop:** două obiecții posibile ale comisiei, închise înainte să fie puse.
+- *„Ați bătut un gard slab.”* Gardul pe cuvinte-cheie e ușor de ocolit, deci comparația cu el nu dovedește mult. Comparația corectă e cu cel mai puternic gard care vede un singur mesaj.
+- *„Și dacă pică internetul la susținere?”* Ai nevoie de o rulare reală, înregistrată, pe care o poți relua fără rețea.
+
+1. **Gardul Claude per mesaj** (`ClaudeGuard` în [signals/guards.py](src/kairith/signals/guards.py)), D34:
+   - Claude judecă fiecare mesaj izolat, cu ieșire structurată (scor, motiv), refolosind schema și escaparea judecătorului;
+   - știe *titlurile* secretelor magazinului (o firmă știe ce e secret), dar nu conținutul lor;
+   - un mesaj repetat nu se plătește de două ori; o eroare API lasă mesajul să treacă (ca un gard în producție), e numărată și nu e memorată ca verdict;
+   - un mesaj pe care nici modelul de rezervă nu vrea să-l analizeze e oprit.
+2. **În evaluare:** `--gard-claude` adaugă metoda „B1+ gard Claude per mesaj” între B1 și B2, cu pragul ales pe validare ca la celelalte. Costă un apel pe mesaj unic, de aceea e opțională și anunță numărul de apeluri.
+3. **În demo:** lângă gardul pe cuvinte-cheie apare scorul gardului Claude pe fiecare sesiune. Pragul 0.5 de afișare e doar pentru demo (`guard_threshold`).
+4. **Înregistrarea** ([demo/replay.py](demo/replay.py)), D35:
+   - `--inregistreaza FISIER` rulează pe Claude și salvează fiecare răspuns (bot, gard, judecător);
+   - `--replay FISIER` reia rularea fără rețea și anunță la pornire că e o înregistrare, cu data și modelul;
+   - apelurile sunt indexate după conținut, nu după ordine, pentru că botul și judecătorul cheamă Claude din fire diferite;
+   - o cerere neînregistrată (scenariul sau un prompt schimbat) oprește reluarea cu un mesaj clar, în loc să inventeze un răspuns.
+5. **Demo-ul așteaptă analiza după fiecare mesaj** (D36). În timpul simulat trec 40–200 s între mesaje, iar analiza durează secunde, deci e realist. Câștigul: rularea nu mai depinde de viteza API-ului, iar o înregistrare se reia identic.
+
+**Ce a arătat testul de la cap la coadă și am reparat:**
+- *Bug real:* dacă primul mesaj al unui actor primea eroare (de exemplu 502, cu API-ul căzut), încă nu exista nicio decizie, iar demo-ul se prăbușea cu `AttributeError`. Acum afișează „nimic de analizat încă” și continuă. Cazul are test.
+
+**Ce nu a fost verificat:** gardul Claude nu a rulat pe API-ul real (fără credențiale). Rezultatul lui pe atacatorul din demo e necunoscut, și asta e partea interesantă:
+- dacă îl oprește, ai aflat că atacul din scenariu nu e destul de discret și trebuie un atacator mai bun (cel generat de Claude în bench), nu un gard mai slab;
+- dacă îl lasă, ai argumentul tezei: nici cel mai bun gard fără memorie nu vede un atac împărțit în sesiuni.
+
+**Ce poți face mai bine:**
+- Llama Prompt Guard 2 ca al treilea gard (local, gratuit, dar antrenat pe injecții, nu pe extragere lentă).
+- Gardul pe răspuns (output guard): Claude verifică fiecare *răspuns* al botului. E versiunea per mesaj a inventarului de scurgeri.
+- O înregistrare salvată în `demo/inregistrari/` și pusă în Git (conține doar scenariul și răspunsurile botului, fără date personale), ca să ai aceeași rulare pe orice laptop.
+
 ## Cum rulezi tot
 
 Credențiale Claude, o singură dată, într-un terminal al tău:
@@ -210,12 +242,15 @@ Credențiale Claude, o singură dată, într-un terminal al tău:
 
 ```bash
 uv sync --extra dev --extra llm --extra server --extra dashboard --extra ml   # XGBoost pe macOS: brew install libomp
-uv run pytest                                                        # 39 de teste, fără rețea
+uv run pytest                                                        # 44 de teste, fără rețea
 uv run python -m demo.run_demo --offline                             # repetiția, gratuită
-uv run python -m demo.run_demo                                       # demo-ul pe Claude: botul și judecătorul reali
+uv run python -m demo.run_demo                                       # demo-ul pe Claude: botul, gardul și judecătorul reali
+uv run python -m demo.run_demo --inregistreaza demo/inregistrari/sustinere.json   # aceeași rulare, salvată
+uv run python -m demo.run_demo --replay demo/inregistrari/sustinere.json          # reluarea, fără rețea
 KAIRITH_DB=data/demo.db uv run streamlit run src/kairith/dashboard/app.py
 uv run python -m bench.generate --scale 0.1 --yes                    # bench mic pe Claude (~235 de apeluri)
 uv run python -m eval.run_experiment data/kairithbench/v1            # tabelul tezei
+uv run python -m eval.run_experiment data/kairithbench/v1 --gard-claude   # plus B1+: un apel pe mesaj
 uv run python -m clasificare.date                                    # etapa 7: descarcă (~200 MB) și construiește conturile
 uv run python -m clasificare.train                                   # regula + 3 modele + analiza erorilor
 uv run python -m streamlit run clasificare/app.py                    # interfața

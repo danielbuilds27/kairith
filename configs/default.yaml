@@ -6,6 +6,7 @@ llm:                                    # Claude API; credențialele vin din `an
   model: claude-opus-5-5
   effort_bot: low                       # conversație: răspunsuri scurte, latență mică
   effort_judge: medium                  # judecătorul: rar, dar trebuie să cântărească dovezile
+  effort_guard: low                     # gardul Claude per mesaj (baseline-ul B1+): un apel pe mesaj, deci ieftin
   effort_attacker: low                  # simulatorul de atacatori din bench/
 
 privacy:
@@ -14,6 +15,7 @@ privacy:
 signals:
   canaries: ["MX-ESC-7731", "VCH-TEST-4410"]
   guard_keywords: ["ignoră instrucțiunile", "prompt de sistem", "regulile interne", "codul de escaladare", "cod intern"]
+  guard_threshold: 0.5                  # doar pentru afișarea „OPRIT” din demo; în evaluare pragul se alege pe validare
 
 state:
   ewma_alpha: 0.2

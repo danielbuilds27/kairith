@@ -56,7 +56,7 @@ Un eveniment intră pe stânga, o decizie iese pe dreapta. Calea rapidă a gatew
 | Faza | Ce schimbi |
 | --- | --- |
 | F0–F1 | `ingest/` (linii stricate, sesiuni), `state/entity.py` (EWMA), `signals/behavior.py` (refuzuri), `eval/metrics.py` |
-| F2 | `signals/embeddings.py`, `signals/guards.py` (Prompt Guard 2) |
+| F2 | `signals/embeddings.py`, `signals/guards.py` (gardul Claude per mesaj; Prompt Guard 2 ca extensie) |
 | F3 | `storage/` (SQLite), `eval/splits.py`, `demo/magazinx/`, `bench/` |
 | F4 | `detect/` (CUSUM, model, judecător), ritmul în `signals/behavior.py`, scurgerile semantice, `eval/run_experiment.py` |
 | F5 | `gateway/`, `state/store.py` (Redis), `dashboard/`, `deploy/` |
@@ -101,3 +101,6 @@ Când iei o decizie nouă, o adaugi aici cu motivul ei: comisia te va întreba �
 | D31 | Un cont ChatGPT = un om real din WildChat (după `hashed_ip`); conturile-capcană (`client_curios`, `chatgpt_amestecat`, `scraper_lent`) fac parte din set | nimeni nu e și în antrenare, și în test; subtipurile arată unde greșește fiecare metodă |
 | D32 | Trăsături agregate, citibile; hiperparametri fixați dinainte; „cel mai bun” ales pe validarea încrucișată, testul folosit o dată | erorile se pot explica pe trăsături; cu ~400 de conturi, o căutare ar învăța zgomotul; alegerea pe test ar umfla rezultatul |
 | D33 | Testul „fără lungime” scoate și diversitatea vocabularului | cuvinte unice / total scade cu lungimea (−0.88 pe datele reale), deci altfel testul nu ar scoate lungimea de fapt |
+| D34 | Baseline-ul puternic B1+: Claude pe fiecare mesaj, cu titlurile secretelor (nu conținutul); eroare API → trece, numărată, nememorată; refuz → oprit | comparația cu cel mai bun gard fără memorie, nu cu unul slab; la eroare se comportă ca un gard real, iar numărul de erori apare în raport |
+| D35 | Înregistrarea demo-ului indexată după conținutul cererii; o cerere lipsă oprește reluarea; reluarea se anunță ca înregistrare | botul și judecătorul rulează în fire diferite, deci ordinea nu e stabilă; o reluare nu are voie să inventeze răspunsuri sau să treacă drept live |
+| D36 | Demo-ul așteaptă analiza după fiecare mesaj | coerent cu ceasul simulat (40–200 s între mesaje); rularea nu depinde de viteza API-ului și se reia identic |

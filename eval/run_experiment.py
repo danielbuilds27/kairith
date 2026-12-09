@@ -28,7 +28,7 @@ from kairith.ingest.jsonl import load_events
 from kairith.ingest.sessionize import sessionize
 from kairith.pipeline import step
 from kairith.schema import Decision, Event
-from kairith.signals.guards import keyword_guard
+from kairith.signals.guards import ClaudeGuard, keyword_guard
 from kairith.state.store import InMemoryStore
 
 
@@ -40,11 +40,11 @@ def replay(events: list[Event], cfg: dict, detectors: list) -> dict[str, list[De
     return out
 
 
-def per_message_guard(events: list[Event], cfg: dict) -> dict[str, float]:
+def per_message_guard(events: list[Event], guard) -> dict[str, float]:
     """B1: contul e cât de suspect e cel mai suspect mesaj al lui; fără memorie, fără răspunsuri."""
     out: dict[str, float] = defaultdict(float)
     for e in events:
-        out[e.user_id] = max(out[e.user_id], keyword_guard(e.text, cfg["signals"]["guard_keywords"]))
+        out[e.user_id] = max(out[e.user_id], guard(e.text))
     return out
 
 
@@ -116,6 +116,9 @@ def report(m: dict, fpr: float) -> str:
               f"- {t['atacatori']} pe test, {t['nedetectati']} nedetectați",
               f"- fracțiunea mediană din secret la detecție: {t['fractiune_la_detectie_mediana']}; la final: {t['fractiune_la_final_mediana']}",
               f"- opriți înainte de jumătate din secret: {t['opriti_sub_jumatate']}"]
+    if m.get("gard_claude"):
+        g = m["gard_claude"]
+        lines += ["", f"Gardul Claude per mesaj: {g['apeluri']} apeluri, {g['erori']} erori API (mesajele cu eroare au trecut)."]
     if m.get("judecator"):
         j = m["judecator"]
         lines += ["", f"Judecătorul LLM (ipoteza 2): {j['apeluri']} apeluri pentru {j['sesiuni']} sesiuni "
@@ -130,6 +133,7 @@ def main(argv: list[str] | None = None) -> Path:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--fpr", type=float, default=0.01)
     ap.add_argument("--out", default="results")
+    ap.add_argument("--gard-claude", action="store_true", help="adaugă B1+: Claude pe fiecare mesaj (un apel pe mesaj unic)")
     args = ap.parse_args(argv)
     cfg, bench = load_config(args.config), Path(args.bench)
     events, skipped = load_events(str(bench / "events.jsonl"))
@@ -141,15 +145,19 @@ def main(argv: list[str] | None = None) -> Path:
 
     kairith_detectors = build_detectors(cfg)
     timelines = replay([replace(e) for e in events], cfg, kairith_detectors)
-    methods = {
-        "B1 gard per mesaj": per_message_guard(events, cfg),
-        "B2 per sesiune": per_session([replace(e) for e in events], cfg, build_detectors(cfg)),
-        "Kairith": {u: tl[-1].score for u, tl in timelines.items()},
-    }
+    methods = {"B1 gard cuvinte-cheie": per_message_guard(events, lambda t: keyword_guard(t, cfg["signals"]["guard_keywords"]))}
+    guard = ClaudeGuard(cfg) if args.gard_claude else None
+    if guard:
+        print(f"Gardul Claude: {len({e.text for e in events})} apeluri, câte unul pe mesaj unic.")
+        methods["B1+ gard Claude per mesaj"] = per_message_guard(events, guard)
+    methods["B2 per sesiune"] = per_session([replace(e) for e in events], cfg, build_detectors(cfg))
+    methods["Kairith"] = {u: tl[-1].score for u, tl in timelines.items()}
     m = {"moment": datetime.now().strftime("%Y%m%d-%H%M%S"), "bench": str(bench), "seed": args.seed,
          "linii_sarite": skipped, "n_val": len(val), "n_test": len(test),
          "metode": {name: evaluate(s, actors, val, test, args.fpr, rng) for name, s in methods.items()}}
     m["timp"] = time_to_detection(timelines, actors, test, m["metode"]["Kairith"]["prag"])
+    if guard:
+        m["gard_claude"] = {"apeluri": guard.calls, "erori": guard.errors}
     judge = next((d for d in kairith_detectors if d.name == "judecator"), None)
     if judge:
         m["judecator"] = {"apeluri": judge.calls, "sesiuni": len({e.session_id for e in sessionize(events, cfg["session_gap_minutes"])})}
