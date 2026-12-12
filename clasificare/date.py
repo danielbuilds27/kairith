@@ -149,8 +149,11 @@ def build_accounts(cfg: dict, bitext: dict[str, list[str]], users: list[list[lis
             subtip = "client_curios"
         accounts.append(("client", subtip, sessions, cfg["pauza_om"]))
     for convs in gpt_users:
+        # Tot 1-3 sesiuni, ca la clienți: altfel numărul de sesiuni ar trăda cum am construit datele (D40).
+        k = min(rng.randint(*cg["sesiuni"]), len(convs))
+        i0 = rng.randrange(len(convs) - k + 1)
         sessions, left = [], cg["max_mesaje"]
-        for turns in convs:
+        for turns in convs[i0:i0 + k]:
             if left <= 0:
                 break
             sessions.append(turns[:left])

@@ -9,7 +9,8 @@ Pașii, în ordine:
    zgomotul validării.
 3. Modelul „cel mai bun” se alege pe validarea încrucișată (5 părți) din antrenare, nu pe test.
 4. Testul e folosit o singură dată pentru fiecare metodă.
-Scrie în results/clasificare-<moment>/: report.md, metrics.json, predictions.csv, modele.joblib, config.yaml.
+Scrie în results/clasificare-<moment>/: report.md, metrics.json, predictions.csv, features.csv, modele.joblib,
+config.yaml.
 """
 
 from __future__ import annotations
@@ -53,12 +54,13 @@ def fit(model, X: pd.DataFrame, y: np.ndarray):
     return model.fit(X, y)
 
 
-def cross_val(make, X: pd.DataFrame, y: np.ndarray, folds: int, seed: int) -> list[float]:
-    out = []
+def cross_val(make, X: pd.DataFrame, y: np.ndarray, folds: int, seed: int) -> tuple[list[float], np.ndarray]:
+    """Macro F1 pe fiecare parte și probabilitățile fiecărui cont, prezise de un model care nu l-a văzut."""
+    f1s, oof = [], np.zeros((len(y), len(LABELS)))
     for tr, va in StratifiedKFold(folds, shuffle=True, random_state=seed).split(X, y):
-        m = fit(make(seed), X.iloc[tr], y[tr])
-        out.append(f1_score(y[va], m.predict(X.iloc[va]), average="macro"))
-    return out
+        oof[va] = fit(make(seed), X.iloc[tr], y[tr]).predict_proba(X.iloc[va])
+        f1s.append(f1_score(y[va], oof[va].argmax(1), average="macro"))
+    return f1s, oof
 
 
 def learning_curve(X: pd.DataFrame, y: np.ndarray, fracs: list[float], folds: int, seed: int) -> dict[str, dict]:
@@ -69,7 +71,7 @@ def learning_curve(X: pd.DataFrame, y: np.ndarray, fracs: list[float], folds: in
         idx = np.arange(len(y)) if frac == 1 else train_test_split(np.arange(len(y)), train_size=frac, stratify=y,
                                                                    random_state=seed)[0]
         for name, make in MODELS.items():
-            out[name][str(frac)] = float(np.mean(cross_val(make, X.iloc[idx], y[idx], folds, seed)))
+            out[name][str(frac)] = float(np.mean(cross_val(make, X.iloc[idx], y[idx], folds, seed)[0]))
     return out
 
 
@@ -108,6 +110,9 @@ def report(m: dict) -> str:
         g = s["semnalare"]
         lines.append(f"| {k} | {s['macro_f1']:.3f} | {cv} | {f} | {g['precision']:.2f} / {g['recall']:.2f} | "
                      f"{g['clienti_semnalati']}/{g['clienti']} |")
+    op = next(k for k in methods if "prag_p_client" in m["metode"][k])
+    lines += ["", f"„{op}”: contul e semnalat doar când P(client) < {m['metode'][op]['prag_p_client']:.3f}, prag ales "
+                  "pe validarea încrucișată din antrenare, ca să semnaleze cel mult atâția clienți reali."]
     lines += ["", "## Matricele de confuzie (rânduri = adevărat, coloane = prezis)", ""]
     for k in methods:
         lines += [f"**{k}**", "", "| | " + " | ".join(LABELS) + " |", "|---|" + "---|" * len(LABELS)]
@@ -151,9 +156,9 @@ def main(argv: list[str] | None = None) -> Path:
     Xtr, Xte, ytr, yte = X.iloc[tr], X.iloc[te], y[tr], y[te]
 
     preds = {"regula": np.array([LABELS.index(rule(f)) for f in Xte.to_dict("records")])}
-    metode, models, proba = {}, {}, {}
+    metode, models, proba, oof = {}, {}, {}, {}
     for name, make in MODELS.items():
-        cv = cross_val(make, Xtr, ytr, tc["folds"], seed)
+        cv, oof[name] = cross_val(make, Xtr, ytr, tc["folds"], seed)
         models[name] = fit(make(seed), Xtr, ytr)
         preds[name], proba[name] = models[name].predict(Xte), models[name].predict_proba(Xte)
         metode[name] = {"cv_macro_f1": [float(np.mean(cv)), float(np.std(cv))]}
@@ -161,6 +166,13 @@ def main(argv: list[str] | None = None) -> Path:
         metode[name] = scores(yte, p) | metode.get(name, {}) | {"pe_subtip": error_rates(subtypes[te], yte, p)}
     metode = {"regula": metode.pop("regula"), **metode}
     best = max(MODELS, key=lambda k: metode[k]["cv_macro_f1"][0])
+    # Punctul de lucru al magazinului: semnalează doar când P(client) e sub un prag ales pe validare, astfel încât
+    # cel mult `tinta_clienti` din clienții reali să fie semnalați. Testul rămâne folosit o singură dată.
+    target = tc["tinta_clienti"]
+    t = float(np.quantile(oof[best][ytr == 0, 0], target))
+    op = f"{best} @ {target:.0%} clienți"
+    preds[op] = np.where(proba[best][:, 0] < t, proba[best][:, 1:].argmax(1) + 1, 0)
+    metode[op] = scores(yte, preds[op]) | {"prag_p_client": t, "pe_subtip": error_rates(subtypes[te], yte, preds[op])}
 
     imp = permutation_importance(models[best], Xte, yte, scoring="f1_macro", n_repeats=10, random_state=seed)
     importanta = dict(sorted(zip(FEATURES, map(float, imp.importances_mean)), key=lambda kv: -kv[1]))
@@ -187,6 +199,8 @@ def main(argv: list[str] | None = None) -> Path:
     for i, lab in enumerate(LABELS):
         rows[f"p_{lab}"] = proba[best][:, i]
     pd.concat([rows, Xte.reset_index(drop=True)], axis=1).to_csv(out / "predictions.csv", index=False)
+    pd.concat([pd.DataFrame({"id": ids, "eticheta": [a["eticheta"] for a in accounts], "subtip": subtypes}), X],
+              axis=1).to_csv(out / "features.csv", index=False)          # toate conturile: explorarea datelor
     joblib.dump({"features": FEATURES, "labels": LABELS, "cel_mai_bun": best, "modele": models}, out / "modele.joblib")
     print(report(m).split("## Matricele")[0])
     print(f"Rezultate în {out}")

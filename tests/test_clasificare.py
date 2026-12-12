@@ -9,7 +9,9 @@ import yaml
 pytest.importorskip("sklearn")
 pytest.importorskip("xgboost")
 
-from clasificare import train  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from clasificare import grafice, train  # noqa: E402
 from clasificare.date import LABELS, build_accounts, fill  # noqa: E402
 from clasificare.features import features, rule  # noqa: E402
 
@@ -19,9 +21,9 @@ BITEXT = {"cancel_order": ["I want to cancel order {{Order Number}}", "cancel my
 TOPICS = ["volcanoes", "the french revolution", "python decorators", "a birthday poem", "marketing plans", "chess"]
 CFG = {"seed": 1, "start": "2027-03-01", "days": 30,
        "conturi": {"client": {"n": 40, "sesiuni": [1, 3], "mesaje_pe_sesiune": [1, 4], "curios": 0.3},
-                   "chatgpt_gratuit": {"n": 20, "conversatii": [3, 60], "max_mesaje": 40, "amestecat": 0.3},
+                   "chatgpt_gratuit": {"n": 20, "conversatii": [1, 60], "sesiuni": [1, 3], "max_mesaje": 40, "amestecat": 0.3},
                    "scraper": {"n": 12, "mesaje": [30, 60], "lent": 0.3, "mesaje_lent": [10, 20], "sesiuni_lent": [3, 5]}},
-       "pauza_om": [20, 240], "pauza_scraper": [3, 8], "train": {"test": 0.3, "folds": 3, "curba": [0.5, 1.0]}}
+       "pauza_om": [20, 240], "pauza_scraper": [3, 8], "train": {"test": 0.3, "folds": 3, "curba": [0.5, 1.0], "tinta_clienti": 0.05}}
 
 
 def fake_users(n=30, seed=0):
@@ -46,6 +48,9 @@ def test_accounts_have_neutral_ids_and_keep_people_apart():
     curious = [m["text"] for a in accounts if a["subtip"] == "client_curios" for m in a["mesaje"] if "essay" in m["text"]]
     assert curious and not set(curious) & gpt_texts
     assert {a["subtip"] for a in accounts} >= {"client_curios", "chatgpt_amestecat", "scraper_lent"}
+    # Numărul de sesiuni nu trădează clasa: și clienții, și conturile ChatGPT au 1-3.
+    for lab in ("client", "chatgpt_gratuit"):
+        assert {len({m["sesiune"] for m in a["mesaje"]}) for a in accounts if a["eticheta"] == lab} <= {1, 2, 3}
 
 
 def test_features_tell_a_bot_from_a_customer():
@@ -71,12 +76,26 @@ def run(tmp_path_factory):
 
 def test_training_compares_rule_and_three_models(run):
     m = json.loads((run / "metrics.json").read_text())
-    assert list(m["metode"]) == ["regula", "logistic_regression", "random_forest", "xgboost"]
+    assert list(m["metode"])[:4] == ["regula", "logistic_regression", "random_forest", "xgboost"]
+    op = m["metode"][f"{m['cel_mai_bun']} @ 5% clienți"]                   # punctul de lucru, ales pe validare
+    assert 0 <= op["prag_p_client"] <= 1 and "cv_macro_f1" not in op      # pragul vine din CV, nu se re-evaluează pe CV
     for s in m["metode"].values():
         assert sum(map(sum, s["confuzie"])) == m["n_test"]
     assert m["cel_mai_bun"] in train.MODELS and set(m["fara_lungime"]) == set(train.MODELS) == set(m["curba"])
     assert all(list(c) == ["0.5", "1.0"] for c in m["curba"].values())
     assert "## Conturile greșite" in (run / "report.md").read_text() and (run / "modele.joblib").exists()
+    assert len(pd.read_csv(run / "features.csv")) == m["n_conturi"]
+
+
+def test_charts_are_valid_vega_lite_in_both_themes(run):
+    m, feats = json.loads((run / "metrics.json").read_text()), pd.read_csv(run / "features.csv")
+    by_sub = feats.groupby(["subtip", "eticheta"]).size().reset_index(name="conturi")
+    for mode in ("light", "dark"):                     # to_dict() validează specificația față de schema Vega-Lite
+        grafice.accounts_by_subtype(by_sub, LABELS, mode).to_dict()
+        grafice.feature_by_class(feats, "lungime_medie", LABELS, mode, log=True).to_dict()
+        grafice.confusion(m["metode"]["xgboost"]["confuzie"], LABELS, mode).to_dict()
+        grafice.learning_curve(m["curba"], mode).to_dict()
+        grafice.importance(m["importanta"], mode).to_dict()
 
 
 def test_app_renders_and_classifies_a_handwritten_account(run, monkeypatch):

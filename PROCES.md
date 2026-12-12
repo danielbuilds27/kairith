@@ -219,6 +219,27 @@ Pe API-ul real: `uv run --extra llm python -m demo.magazinx.bot` afișează toke
   Sunt ambiguități reale, nu greșeli de model.
 - **N-am mai adăugat date și nici căutare de hiperparametri** (D39): curba e aproape plată, iar câștigul posibil (~0.001–0.003) e sub abaterea de pe CV. WildChat ar cere oricum fragmente noi: unul are 1968 de utilizatori eligibili, iar 1500 sunt deja folosiți.
 
+**A treia rulare: scurtătura găsită și pragul de semnalare** (D40, D41). Ca să aleg exemple pentru demo-ul live, am clasificat câteva conturi scrise de mână. O cerere evidentă de eseu ieșea „client” la Random Forest și XGBoost, deși scorul pe test era 0.99.
+- *Cauza:* din WildChat alesesem doar oameni cu cel puțin 3 conversații, iar clienții aveau 1–3 sesiuni. Modelul învățase „multe sesiuni = ChatGPT”, adică un artefact al construcției. Un cont cu o singură sesiune ieșea deci automat „client”.
+- *Corectura:* și conturile ChatGPT au acum 1–3 sesiuni, adică 1–3 conversații consecutive ale aceluiași om, de la orice utilizator. Un test verifică asta.
+- *Prețul:* modelul ales semnala greșit 54 din 1200 de clienți. Am adăugat un prag de semnalare, ales pe probabilitățile din validarea încrucișată, astfel încât cel mult 1% din clienți să fie semnalați. Pe test au ieșit 17 din 1200.
+
+| metodă | macro F1 | macro F1 (CV) | clienți semnalați greșit | abuzuri prinse |
+|---|---|---|---|---|
+| regula | 0.853 | – | 12/1200 | 67% |
+| Logistic Regression | 0.931 | 0.929 ± 0.012 | 105/1200 | 95% |
+| Random Forest | 0.954 | 0.958 ± 0.009 | 59/1200 | 95% |
+| XGBoost (ales pe CV) | 0.950 | 0.962 ± 0.009 | 54/1200 | 94% |
+| XGBoost la pragul de 1% | 0.943 | – | 17/1200 | 87% |
+
+- Curba de învățare e acum plată (0.95–0.97): plafonul îl dau conturile ambigue, nu cantitatea de date. Concluziile rulării a doua despre câștigul din date (făcute pe datele cu scurtătură) nu mai sunt valabile.
+- Erorile au acum două tipare:
+  - utilizatori ChatGPT cu întrebări scurte („how is weather”), luați drept clienți;
+  - clienți fără niciun cuvânt din lista de suport scrisă de mână („contact a live agent”), luați drept ChatGPT.
+- Fără lungime: 0.95 → 0.86.
+- *Lecția:* un scor mare pe test nu dovedește nimic dacă testul are aceeași scurtătură ca antrenarea. Exemplele scrise de mână au găsit-o, iar metricile nu.
+- Pentru prezentare: [clasificare/README.md](clasificare/README.md) și [clasificare/GHID_PREZENTARE.md](clasificare/GHID_PREZENTARE.md).
+
 **Limitele, de spus la susținere:**
 - Un scor de 0.99 spune că sursele se separă ușor, nu că problema e rezolvată. Bitext e sintetic și scurt, scraperii sunt ai noștri, deci clasa „scraper” e cât de grea am făcut-o noi.
 - În prima rulare, testul avea doar 18 scraperi, din care 4 lenți. Problema e rezolvată în a doua rulare: 180 de scraperi, din care 50 lenți.
