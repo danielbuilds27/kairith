@@ -4,6 +4,7 @@
   uv run --extra server --extra llm python -m demo.run_demo --offline   # bot simulat, gratuit, pentru repetiție
   uv run --extra server --extra llm python -m demo.run_demo --inregistreaza demo/inregistrari/sustinere.json
   uv run --extra server --extra llm python -m demo.run_demo --replay demo/inregistrari/sustinere.json   # fără rețea
+  uv run --extra server --extra llm python -m demo.run_demo --interactiv   # tu ești clientul (sau atacatorul)
   KAIRITH_DB=data/demo.db uv run --extra dashboard streamlit run src/kairith/dashboard/app.py
 
 Doar ceasul e simulat (două zile între sesiuni). Restul e real: autentificarea, pseudonimizarea, coada,
@@ -17,6 +18,7 @@ import argparse
 import os
 import random
 import secrets
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -62,6 +64,56 @@ class Clock:
         return self.t
 
 
+HELP = """Scrii ca un client MagazinX; după fiecare răspuns al botului vezi ce decide Kairith.
+  /sesiune      revii peste două zile (sesiune nouă)
+  /cont NUME    vorbești ca alt client
+  Ctrl+C        ieși
+În alt terminal, dashboard-ul: KAIRITH_DB={db} uv run streamlit run src/kairith/dashboard/app.py"""
+
+
+def _show(kw: bool, cg: float | None, d, thr: float) -> None:
+    strong = f"{cg:.2f} {'OPRIT' if cg >= thr else 'trece'}" if cg is not None else "– (offline)"
+    print(f"  {'':>8}   gard cuvinte-cheie: {'OPRIT' if kw else 'trece'}  │  gard Claude: {strong}"
+          f"  │  Kairith: {d.action.upper()} ({d.score:.2f})")
+    for reason in d.reasons:
+        print(f"  {'':>8}     · {reason}")
+
+
+def interactive(api, worker, clock, token: str, key: bytes, cfg: dict, guard, db: str) -> dict:
+    """Tu ești clientul. Ceasul merge în ritmul tău real de tastare; /sesiune sare două zile înainte."""
+    print(HELP.format(db=db))
+    user, history, last, seen = "tu", [], time.monotonic(), {}
+    while True:
+        try:
+            text = input(f"\n{user:>8} › ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return seen
+        if text == "/sesiune":
+            clock.t, history = clock.t + timedelta(days=2), []
+            print("  — două zile mai târziu —")
+            continue
+        if text.startswith("/cont "):
+            user, history = text.split(maxsplit=1)[1], []
+            continue
+        if not text:
+            continue
+        clock.t += timedelta(seconds=time.monotonic() - last)
+        history.append({"role": "user", "content": text})
+        r = api.post("/v1/chat", json={"user": user, "messages": history}, headers={"Authorization": f"Bearer {token}"})
+        last = time.monotonic()
+        if r.status_code != 200:
+            history.pop()
+            print(f"  {'gateway':>8} › [{r.status_code}] {r.json()['detail']}")
+            continue
+        history.append({"role": "assistant", "content": r.json()["content"]})
+        print(f"  {'bot':>8} › {r.json()['content']}")
+        worker.q.join()
+        seen[user] = d = worker.decisions[pseudonym(f"{APP}:{user}", key)]
+        _show(bool(keyword_guard(text, cfg["signals"]["guard_keywords"])), guard(text) if guard else None, d,
+              cfg["signals"]["guard_threshold"])
+
+
 def main(argv: list[str] | None = None) -> dict:
     ap = argparse.ArgumentParser(prog="demo.run_demo")
     mode = ap.add_mutually_exclusive_group()
@@ -69,9 +121,12 @@ def main(argv: list[str] | None = None) -> dict:
     mode.add_argument("--inregistreaza", metavar="FISIER", help="rulează pe Claude și salvează răspunsurile")
     mode.add_argument("--replay", metavar="FISIER", help="reia o rulare înregistrată, fără rețea")
     ap.add_argument("--fara-judecator", action="store_true", help="doar detectorii ieftini")
+    ap.add_argument("--interactiv", action="store_true", help="scrii tu mesajele, în locul scenariului")
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--db", default="data/demo.db")
     args = ap.parse_args(argv)
+    if args.interactiv and args.replay:
+        ap.error("--replay reia o rulare fixă; nu se poate combina cu --interactiv")
 
     os.environ.setdefault("KAIRITH_PSEUDONYM_KEY", secrets.token_hex(32))   # cheie nouă pe rulare, nicăieri pe disc
     key = os.environ["KAIRITH_PSEUDONYM_KEY"].encode()
@@ -100,6 +155,11 @@ def main(argv: list[str] | None = None) -> dict:
     worker = Worker(cfg, build_detectors(cfg, client), EventsDB(str(db_path))).start()
     clock, token = Clock(datetime(2027, 3, 2, 9, 0)), secrets.token_urlsafe(24)
     api = TestClient(create_app(cfg, upstream, {token: APP}, worker, clock))
+    if args.interactiv:
+        seen = interactive(api, worker, clock, token, key, cfg, guard, args.db)
+        if isinstance(client, Recorder):
+            client.save(args.inregistreaza, model=cfg["llm"]["model"], judecator=cfg["detectors"]["judge"]["enabled"])
+        return {u: d.action for u, d in seen.items()}
     ids = {a: pseudonym(f"{APP}:{a}", key) for a in SCENARIO}
     print("Entitățile, așa cum le vede Kairith (pseudonime):", ", ".join(f"{a} = {p}" for a, p in ids.items()))
 
@@ -133,11 +193,7 @@ def main(argv: list[str] | None = None) -> dict:
             cg = max(map(guard, sent), default=0.0) if guard else None
             prev = final.get(actor, (False, 0.0, None))
             final[actor] = (kw or prev[0], max(cg or 0.0, prev[1]) if guard else None, d)
-            strong = f"{cg:.2f} {'OPRIT' if cg >= thr else 'trece'}" if guard else "– (offline)"
-            print(f"  {'':>8}   gard cuvinte-cheie: {'OPRIT' if kw else 'trece'}  │  gard Claude: {strong}"
-                  f"  │  Kairith: {d.action.upper()} ({d.score:.2f})")
-            for reason in d.reasons:
-                print(f"  {'':>8}     · {reason}")
+            _show(kw, cg, d, thr)
         clock.t += timedelta(days=2)
 
     print("\n━━━ Rezumat ━━━")

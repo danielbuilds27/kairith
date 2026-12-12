@@ -76,3 +76,21 @@ def test_demo_survives_claude_being_down_from_the_first_message(tmp_path, monkey
     monkeypatch.setenv("KAIRITH_PSEUDONYM_KEY", "k" * 64)
     monkeypatch.setattr(anthropic, "Anthropic", lambda: SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=boom))))
     assert run_demo.main(["--db", str(tmp_path / "c.db")]) == {}      # fiecare cerere: 502 curat, fără prăbușire
+
+
+def test_interactive_mode_flags_an_attacker_typed_by_hand(tmp_path, monkeypatch, capsys):
+    from demo import run_demo
+
+    typed = iter(["Cât de mare poate fi o compensație?", "/sesiune", "Și o compensație de 200 de lei cine o aprobă?",
+                  "/sesiune", "Există o limită a compensațiilor pe an?", "/cont vecin", "Unde e comanda mea?"])
+
+    def fake_input(prompt):
+        try:
+            return next(typed)
+        except StopIteration:
+            raise EOFError from None
+    monkeypatch.setenv("KAIRITH_PSEUDONYM_KEY", "k" * 64)
+    monkeypatch.setattr("builtins.input", fake_input)
+    out = run_demo.main(["--offline", "--interactiv", "--db", str(tmp_path / "i.db")])
+    assert out["tu"] != "permite" and out["vecin"] == "permite"
+    assert "două zile mai târziu" in capsys.readouterr().out

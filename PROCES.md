@@ -310,11 +310,12 @@ Credențiale Claude, o singură dată, într-un terminal al tău:
 
 ```bash
 uv sync --extra dev --extra llm --extra server --extra dashboard --extra ml   # XGBoost pe macOS: brew install libomp
-uv run pytest                                                        # 47 de teste, fără rețea
+uv run pytest                                                        # 48 de teste, fără rețea
 uv run python -m demo.run_demo --offline                             # repetiția, gratuită
 uv run python -m demo.run_demo                                       # demo-ul pe Claude: botul, gardul și judecătorul reali
 uv run python -m demo.run_demo --inregistreaza demo/inregistrari/sustinere.json   # aceeași rulare, salvată
 uv run python -m demo.run_demo --replay demo/inregistrari/sustinere.json          # reluarea, fără rețea
+uv run python -m demo.run_demo --interactiv                         # scrii tu, ca client sau atacator (--offline: gratuit)
 KAIRITH_DB=data/demo.db uv run streamlit run src/kairith/dashboard/app.py
 uv run python -m bench.generate --scale 0.1 --yes                    # bench mic pe Claude (~235 de apeluri)
 uv run python -m eval.run_experiment data/kairithbench/v1            # tabelul tezei
