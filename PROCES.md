@@ -191,9 +191,37 @@ Pe API-ul real: `uv run --extra llm python -m demo.magazinx.bot` afișează toke
 - *Suspiciunea, verificată:* trăsătura cea mai importantă era `diversitate`. Cuvinte unice / total scade însă cu lungimea textului (corelație −0.88 cu numărul de caractere), deci e lungime deghizată. Am mutat-o în grupul scos la ablație (D33). Fără nicio trăsătură care depinde de lungime, modelele rămân la 0.93: clasificarea nu stă doar pe lungime.
 - Singura eroare a modelului ales e un scraper lent, prezis client cu p = 0.53.
 
+**A doua rulare: de 10 ori mai multe date** (6100 de conturi, 1830 în test, același seed):
+
+| metodă | macro F1 (test) | macro F1 (CV) | clienți semnalați greșit |
+|---|---|---|---|
+| regula | 0.892 | – | 12/1200 |
+| Logistic Regression | 0.987 | 0.989 ± 0.004 | 5/1200 |
+| Random Forest (ales pe CV) | 0.994 | 0.994 ± 0.002 | 0/1200 |
+| XGBoost | 0.998 | 0.994 ± 0.003 | 0/1200 |
+
+- **Curba de învățare** (macro F1 pe CV, cu 10%, 25%, 50%, 100% din antrenare):
+
+  | model | 10% | 25% | 50% | 100% |
+  |---|---|---|---|---|
+  | Logistic Regression | 0.984 | 0.986 | 0.986 | 0.989 |
+  | Random Forest | 0.976 | 0.984 | 0.990 | 0.994 |
+  | XGBoost | 0.969 | 0.981 | 0.992 | 0.994 |
+
+  - Arborii au câștigat din date, dar ultima dublare a adus doar +0.002–0.004. Câștigul se aplatizează.
+  - Regresia logistică e practic plată: e limitată de forma ei (liniară), nu de date.
+- **Abaterea pe CV a scăzut de la ±0.018 la ±0.002.** Acesta e câștigul real al datelor: cifrele sunt acum de încredere. Prima rulare avea 4 scraperi lenți în test, acum are 50, toți prinși.
+- **Fără trăsăturile care depind de lungime**, scorul a urcat de la 0.93 la 0.96: cu mai multe date, modelele învață mai bine din comportament.
+- **Cele 8 erori ale modelului ales sunt toate conturi ChatGPT, iar niciun client nu e semnalat greșit:**
+  - 6 prezise „client”: oameni din WildChat care scriu scurt și amestecă întrebări de suport. Două încep chiar cu un mesaj Bitext („helpme resetting the pass of my profile”);
+  - 2 prezise „scraper”: oameni care trimit în serie același prompt cu variații („Cute blue bird SVG free”). Asta e, discutabil, chiar automatizare.
+  
+  Sunt ambiguități reale, nu greșeli de model.
+- **N-am mai adăugat date și nici căutare de hiperparametri** (D39): curba e aproape plată, iar câștigul posibil (~0.001–0.003) e sub abaterea de pe CV. WildChat ar cere oricum fragmente noi: unul are 1968 de utilizatori eligibili, iar 1500 sunt deja folosiți.
+
 **Limitele, de spus la susținere:**
 - Un scor de 0.99 spune că sursele se separă ușor, nu că problema e rezolvată. Bitext e sintetic și scurt, scraperii sunt ai noștri, deci clasa „scraper” e cât de grea am făcut-o noi.
-- Testul are doar 18 scraperi, din care 4 lenți: o eroare mută F1 cu câteva puncte. Abaterea de pe validarea încrucișată e în tabel.
+- În prima rulare, testul avea doar 18 scraperi, din care 4 lenți. Problema e rezolvată în a doua rulare: 180 de scraperi, din care 50 lenți.
 - Pragurile regulii vin din cunoașterea domeniului, dar le-am scris după ce am văzut că Bitext nu depășește 92 de caractere. Nu sunt reglate pe test, dar nici complet oarbe.
 
 **Ce poți face mai bine:**

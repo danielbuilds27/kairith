@@ -21,7 +21,7 @@ CFG = {"seed": 1, "start": "2027-03-01", "days": 30,
        "conturi": {"client": {"n": 40, "sesiuni": [1, 3], "mesaje_pe_sesiune": [1, 4], "curios": 0.3},
                    "chatgpt_gratuit": {"n": 20, "conversatii": [3, 60], "max_mesaje": 40, "amestecat": 0.3},
                    "scraper": {"n": 12, "mesaje": [30, 60], "lent": 0.3, "mesaje_lent": [10, 20], "sesiuni_lent": [3, 5]}},
-       "pauza_om": [20, 240], "pauza_scraper": [3, 8], "train": {"test": 0.3, "folds": 3}}
+       "pauza_om": [20, 240], "pauza_scraper": [3, 8], "train": {"test": 0.3, "folds": 3, "curba": [0.5, 1.0]}}
 
 
 def fake_users(n=30, seed=0):
@@ -74,7 +74,8 @@ def test_training_compares_rule_and_three_models(run):
     assert list(m["metode"]) == ["regula", "logistic_regression", "random_forest", "xgboost"]
     for s in m["metode"].values():
         assert sum(map(sum, s["confuzie"])) == m["n_test"]
-    assert m["cel_mai_bun"] in train.MODELS and set(m["fara_lungime"]) == set(train.MODELS)
+    assert m["cel_mai_bun"] in train.MODELS and set(m["fara_lungime"]) == set(train.MODELS) == set(m["curba"])
+    assert all(list(c) == ["0.5", "1.0"] for c in m["curba"].values())
     assert "## Conturile greșite" in (run / "report.md").read_text() and (run / "modele.joblib").exists()
 
 

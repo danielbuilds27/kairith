@@ -61,6 +61,18 @@ def cross_val(make, X: pd.DataFrame, y: np.ndarray, folds: int, seed: int) -> li
     return out
 
 
+def learning_curve(X: pd.DataFrame, y: np.ndarray, fracs: list[float], folds: int, seed: int) -> dict[str, dict]:
+    """Macro F1 pe validarea încrucișată când modelul vede doar o fracțiune din antrenare.
+    Răspunde la „mai multe date ar ajuta?”: dacă linia e plată la final, nu."""
+    out = {name: {} for name in MODELS}
+    for frac in fracs:
+        idx = np.arange(len(y)) if frac == 1 else train_test_split(np.arange(len(y)), train_size=frac, stratify=y,
+                                                                   random_state=seed)[0]
+        for name, make in MODELS.items():
+            out[name][str(frac)] = float(np.mean(cross_val(make, X.iloc[idx], y[idx], folds, seed)))
+    return out
+
+
 def scores(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     """Pe clasă, macro, matricea de confuzie și ce contează pentru magazin: semnalarea (tot ce nu e client)."""
     p, r, f, n = precision_recall_fscore_support(y_true, y_pred, labels=range(len(LABELS)), zero_division=0)
@@ -108,6 +120,10 @@ def report(m: dict) -> str:
                                               f"{m['metode'][k]['pe_subtip'][s]['n']}" for k in methods) + " |")
     lines += ["", f"## Ce folosește {m['cel_mai_bun']} (importanța prin permutare, scăderea macro F1)", ""]
     lines += [f"- {f}: {v:.3f}" for f, v in m["importanta"].items()]
+    fracs = list(next(iter(m["curba"].values())))
+    lines += ["", f"## Curba de învățare (macro F1 pe CV, din {m['n_conturi'] - m['n_test']} conturi de antrenare)", "",
+              "| model | " + " | ".join(f"{float(f):.0%}" for f in fracs) + " |", "|---|" + "---|" * len(fracs)]
+    lines += [f"| {k} | " + " | ".join(f"{v:.3f}" for v in c.values()) + " |" for k, c in m["curba"].items()]
     lines += ["", f"## Fără trăsăturile care depind de lungime ({', '.join(LENGTH)})", "",
               "Bitext are mesaje de cel mult 92 de caractere, iar un prompt ChatGPT are des sute: lungimea poate fi "
               "un artefact al surselor. Macro F1 pe test, cu și fără ea:", ""]
@@ -159,7 +175,7 @@ def main(argv: list[str] | None = None) -> Path:
     moment = datetime.now().strftime("%Y%m%d-%H%M%S")
     m = {"moment": moment, "seed": seed, "conturi": accounts_path, "n_conturi": len(accounts), "n_test": len(te),
          "cel_mai_bun": best, "metode": metode, "importanta": importanta,
-         "fara_lungime": no_len, "erori": erori}
+         "fara_lungime": no_len, "erori": erori, "curba": learning_curve(Xtr, ytr, tc["curba"], tc["folds"], seed)}
     out = Path(tc["out"]) / f"clasificare-{moment}"
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.md").write_text(report(m), encoding="utf-8")
