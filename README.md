@@ -24,6 +24,7 @@ Starea ta de dinainte e la tag-ul `backup-2026-12-09`.
 uv sync --extra dev --extra llm --extra server --extra dashboard
 uv run python -m demo.run_demo --offline          # demo-ul, gratuit; fără --offline rulează pe Claude
 uv run python -m demo.run_demo --replay demo/inregistrari/sustinere.json   # o rulare reală, înregistrată
+uv run python -m streamlit run demo/dashboard.py   # demo-ul în browser, pornește pe rularea reală
 ```
 
 Clasificarea conturilor (client / ChatGPT gratuit / scraper) pe Bitext și WildChat, cu trei modele, regula de comparație și interfața Streamlit: [PROCES.md](PROCES.md), etapa 7.

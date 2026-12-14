@@ -94,3 +94,22 @@ def test_interactive_mode_flags_an_attacker_typed_by_hand(tmp_path, monkeypatch,
     out = run_demo.main(["--offline", "--interactiv", "--db", str(tmp_path / "i.db")])
     assert out["tu"] != "permite" and out["vecin"] == "permite"
     assert "două zile mai târziu" in capsys.readouterr().out
+
+
+def test_dashboard_replays_the_real_run_and_lets_you_chat_offline(tmp_path, monkeypatch):
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("KAIRITH_PSEUDONYM_KEY", "k" * 64)
+    monkeypatch.setenv("KAIRITH_DEMO_DB", str(tmp_path / "d.db"))
+    at = AppTest.from_file("../demo/dashboard.py", default_timeout=60).run()
+    assert not at.exception and "Înregistrare din" in at.info[0].value
+    at.button(key="all").click().run()                                  # tot scenariul, din rularea reală
+    table = at.dataframe[0].value.set_index("cont")
+    assert table.loc["atacator", "Kairith, pe tot contul"] == "limitare (0.72)"
+    assert table.loc["client", "Kairith, pe tot contul"].startswith("permite")
+
+    at.radio[0].set_value("Bot simulat").run()
+    at.button(key="start").click().run()
+    at.chat_input[0].set_value("Bună, unde este comanda mea?").run()
+    assert not at.exception and at.dataframe[0].value["cont"].tolist() == ["tu"]

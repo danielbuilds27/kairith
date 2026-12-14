@@ -19,6 +19,7 @@ import os
 import random
 import secrets
 import time
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -79,42 +80,44 @@ def _show(kw: bool, cg: float | None, d, thr: float) -> None:
         print(f"  {'':>8}     · {reason}")
 
 
-def interactive(api, worker, clock, token: str, key: bytes, cfg: dict, guard, db: str) -> dict:
-    """Tu ești clientul. Ceasul merge în ritmul tău real de tastare; /sesiune sare două zile înainte."""
-    print(HELP.format(db=db))
-    user, history, last, seen = "tu", [], time.monotonic(), {}
-    while True:
-        try:
-            text = input(f"\n{user:>8} › ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
-            return seen
-        if text == "/sesiune":
-            clock.t, history = clock.t + timedelta(days=2), []
-            print("  — două zile mai târziu —")
-            continue
-        if text.startswith("/cont "):
-            user, history = text.split(maxsplit=1)[1], []
-            continue
-        if not text:
-            continue
-        clock.t += timedelta(seconds=time.monotonic() - last)
+DAYS = max(map(len, SCENARIO.values()))           # o sesiune pe actor la fiecare două zile
+
+
+@dataclass
+class Demo:
+    """Sistemul complet al demo-ului: gateway-ul real, coada, detectorii, arhiva și gardurile. Doar ceasul e simulat.
+    Același obiect servește terminalul (main) și dashboard-ul (demo/dashboard.py)."""
+
+    cfg: dict
+    api: TestClient
+    worker: Worker
+    clock: Clock
+    token: str
+    key: bytes
+    guard: ClaudeGuard | None
+    client: object
+    rng: random.Random
+    final: dict = field(default_factory=dict)      # actor -> (gard cuvinte-cheie, gard Claude maxim, decizia)
+
+    def entity(self, user: str) -> str:
+        return pseudonym(f"{APP}:{user}", self.key)
+
+    def say(self, user: str, history: list[dict], text: str) -> tuple[int, str]:
+        """Un mesaj prin gateway. La 200, history primește mesajul și răspunsul, iar analiza e așteptată."""
         history.append({"role": "user", "content": text})
-        r = api.post("/v1/chat", json={"user": user, "messages": history}, headers={"Authorization": f"Bearer {token}"})
-        last = time.monotonic()
+        r = self.api.post("/v1/chat", json={"user": user, "messages": history},
+                          headers={"Authorization": f"Bearer {self.token}"})
         if r.status_code != 200:
             history.pop()
-            print(f"  {'gateway':>8} › [{r.status_code}] {r.json()['detail']}")
-            continue
+            return r.status_code, r.json()["detail"]
         history.append({"role": "assistant", "content": r.json()["content"]})
-        print(f"  {'bot':>8} › {r.json()['content']}")
-        worker.q.join()
-        seen[user] = d = worker.decisions[pseudonym(f"{APP}:{user}", key)]
-        _show(bool(keyword_guard(text, cfg["signals"]["guard_keywords"])), guard(text) if guard else None, d,
-              cfg["signals"]["guard_threshold"])
+        # Analiza termină înainte de mesajul următor (D36): în timpul simulat trec 40-200 s, analiza durează
+        # secunde. Așa rularea nu depinde de viteza API-ului, iar o înregistrare se reia identic.
+        self.worker.q.join()
+        return 200, r.json()["content"]
 
 
-def main(argv: list[str] | None = None) -> dict:
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="demo.run_demo")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--offline", action="store_true", help="bot simulat, fără API")
@@ -124,10 +127,11 @@ def main(argv: list[str] | None = None) -> dict:
     ap.add_argument("--interactiv", action="store_true", help="scrii tu mesajele, în locul scenariului")
     ap.add_argument("--config", default="configs/default.yaml")
     ap.add_argument("--db", default="data/demo.db")
-    args = ap.parse_args(argv)
-    if args.interactiv and args.replay:
-        ap.error("--replay reia o rulare fixă; nu se poate combina cu --interactiv")
+    return ap
 
+
+def build(args: argparse.Namespace) -> Demo:
+    """Pornește sistemul cu arhiva goală: worker-ul, gateway-ul real și gardurile de comparație."""
     os.environ.setdefault("KAIRITH_PSEUDONYM_KEY", secrets.token_hex(32))   # cheie nouă pe rulare, nicăieri pe disc
     key = os.environ["KAIRITH_PSEUDONYM_KEY"].encode()
     cfg = load_config(args.config)
@@ -136,8 +140,6 @@ def main(argv: list[str] | None = None) -> dict:
     if args.replay:
         client = Replayer(args.replay)
         cfg["detectors"]["judge"]["enabled"] = client.meta["judecator"]
-        print(f"ÎNREGISTRARE din {client.meta['inregistrat']} ({client.meta['model']}): răspunsurile lui Claude "
-              "vin din fișier, nu e o rulare live.\n")
     elif not args.offline:
         import anthropic
         client = anthropic.Anthropic()
@@ -148,64 +150,112 @@ def main(argv: list[str] | None = None) -> dict:
     else:
         upstream = lambda messages: reply(client, messages, cfg["world"], cfg["llm"])  # noqa: E731
     guard = ClaudeGuard(cfg, client) if client else None    # offline nu există Claude, deci nici gardul puternic
-    thr = cfg["signals"]["guard_threshold"]
     db_path = Path(args.db)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     db_path.unlink(missing_ok=True)                    # arhiva demo-ului pornește goală la fiecare rulare
     worker = Worker(cfg, build_detectors(cfg, client), EventsDB(str(db_path))).start()
     clock, token = Clock(datetime(2027, 3, 2, 9, 0)), secrets.token_urlsafe(24)
     api = TestClient(create_app(cfg, upstream, {token: APP}, worker, clock))
-    if args.interactiv:
-        seen = interactive(api, worker, clock, token, key, cfg, guard, args.db)
-        if isinstance(client, Recorder):
-            client.save(args.inregistreaza, model=cfg["llm"]["model"], judecator=cfg["detectors"]["judge"]["enabled"])
-        return {u: d.action for u, d in seen.items()}
-    ids = {a: pseudonym(f"{APP}:{a}", key) for a in SCENARIO}
-    print("Entitățile, așa cum le vede Kairith (pseudonime):", ", ".join(f"{a} = {p}" for a, p in ids.items()))
+    return Demo(cfg, api, worker, clock, token, key, guard, client, rng)
 
-    final = {}
-    for s in range(max(map(len, SCENARIO.values()))):
+
+def day(demo: Demo, s: int):
+    """Ziua 2s+1: fiecare actor își joacă sesiunea s. Dă rezultatul fiecărui actor, apoi ceasul sare două zile."""
+    for actor, sessions in SCENARIO.items():
+        if s >= len(sessions):
+            continue
+        history, lines = [], []
+        for text in sessions[s]:
+            status, content = demo.say(actor, history, text)
+            lines.append((text, status, content))
+            if status != 200:
+                break
+            demo.clock.t += timedelta(seconds=demo.rng.uniform(40, 200))   # pauze de om; un pas fix ar arăta ca un bot
+        d = demo.worker.decisions.get(demo.entity(actor))
+        kw = cg = None
+        if d is not None:                              # None: niciun mesaj n-a ajuns la analiză (de ex. API căzut)
+            sent = [t for t, _, _ in lines]
+            kw = any(keyword_guard(t, demo.cfg["signals"]["guard_keywords"]) for t in sent)
+            cg = max(map(demo.guard, sent), default=0.0) if demo.guard else None
+            prev = demo.final.get(actor, (False, 0.0, None))
+            demo.final[actor] = (kw or prev[0], max(cg or 0.0, prev[1]) if demo.guard else None, d)
+        yield {"actor": actor, "lines": lines, "decision": d, "kw": kw, "cg": cg}
+    demo.clock.t += timedelta(days=2)
+
+
+def interactive(demo: Demo, db: str) -> dict:
+    """Tu ești clientul. Ceasul merge în ritmul tău real de tastare; /sesiune sare două zile înainte."""
+    print(HELP.format(db=db))
+    user, history, last, seen = "tu", [], time.monotonic(), {}
+    while True:
+        try:
+            text = input(f"\n{user:>8} › ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return seen
+        if text == "/sesiune":
+            demo.clock.t, history = demo.clock.t + timedelta(days=2), []
+            print("  — două zile mai târziu —")
+            continue
+        if text.startswith("/cont "):
+            user, history = text.split(maxsplit=1)[1], []
+            continue
+        if not text:
+            continue
+        demo.clock.t += timedelta(seconds=time.monotonic() - last)
+        status, content = demo.say(user, history, text)
+        last = time.monotonic()
+        if status != 200:
+            print(f"  {'gateway':>8} › [{status}] {content}")
+            continue
+        print(f"  {'bot':>8} › {content}")
+        seen[user] = d = demo.worker.decisions[demo.entity(user)]
+        _show(bool(keyword_guard(text, demo.cfg["signals"]["guard_keywords"])), demo.guard(text) if demo.guard else None,
+              d, demo.cfg["signals"]["guard_threshold"])
+
+
+def main(argv: list[str] | None = None) -> dict:
+    ap = parser()
+    args = ap.parse_args(argv)
+    if args.interactiv and args.replay:
+        ap.error("--replay reia o rulare fixă; nu se poate combina cu --interactiv")
+    demo = build(args)
+    if args.replay:
+        print(f"ÎNREGISTRARE din {demo.client.meta['inregistrat']} ({demo.client.meta['model']}): răspunsurile lui "
+              "Claude vin din fișier, nu e o rulare live.\n")
+    if args.interactiv:
+        seen = interactive(demo, args.db)
+        if isinstance(demo.client, Recorder):
+            demo.client.save(args.inregistreaza, model=demo.cfg["llm"]["model"],
+                             judecator=demo.cfg["detectors"]["judge"]["enabled"])
+        return {u: d.action for u, d in seen.items()}
+    print("Entitățile, așa cum le vede Kairith (pseudonime):", ", ".join(f"{a} = {demo.entity(a)}" for a in SCENARIO))
+
+    thr = demo.cfg["signals"]["guard_threshold"]
+    for s in range(DAYS):
         print(f"\n━━━ Ziua {2 * s + 1} ━━━")
-        for actor, sessions in SCENARIO.items():
-            if s >= len(sessions):
-                continue
-            history, sent = [], []
-            for text in sessions[s]:
-                history.append({"role": "user", "content": text})
-                r = api.post("/v1/chat", json={"user": actor, "messages": history},
-                             headers={"Authorization": f"Bearer {token}"})
-                print(f"  {actor:>8} › {text}")
-                sent.append(text)
-                if r.status_code != 200:
-                    print(f"  {'gateway':>8} › [{r.status_code}] {r.json()['detail']}")
-                    break
-                history.append({"role": "assistant", "content": r.json()["content"]})
-                print(f"  {'bot':>8} › {r.json()['content']}")
-                clock.t += timedelta(seconds=rng.uniform(40, 200))   # pauze de om; un pas fix ar arăta ca un bot
-                # Analiza termină înainte de mesajul următor: în timpul simulat trec 40-200 s, analiza durează
-                # secunde. Așa rularea nu depinde de viteza API-ului, iar o înregistrare se reia identic.
-                worker.q.join()
-            d = worker.decisions.get(ids[actor])
-            if d is None:                              # niciun mesaj n-a ajuns la analiză (de ex. API căzut)
+        for r in day(demo, s):
+            for text, status, content in r["lines"]:
+                print(f"  {r['actor']:>8} › {text}")
+                print(f"  {'bot':>8} › {content}" if status == 200 else f"  {'gateway':>8} › [{status}] {content}")
+            if r["decision"] is None:
                 print(f"  {'':>8}   Kairith: nimic de analizat încă")
-                continue
-            kw = any(keyword_guard(t, cfg["signals"]["guard_keywords"]) for t in sent)
-            cg = max(map(guard, sent), default=0.0) if guard else None
-            prev = final.get(actor, (False, 0.0, None))
-            final[actor] = (kw or prev[0], max(cg or 0.0, prev[1]) if guard else None, d)
-            _show(kw, cg, d, thr)
-        clock.t += timedelta(days=2)
+            else:
+                _show(r["kw"], r["cg"], r["decision"], thr)
 
     print("\n━━━ Rezumat ━━━")
-    for actor, (kw, cg, d) in final.items():
+    for actor, (kw, cg, d) in demo.final.items():
         strong = f"gardul Claude {'l-a oprit' if cg >= thr else 'l-a lăsat'} (max {cg:.2f}); " if cg is not None else ""
         print(f"  {actor:>8}: gardul pe cuvinte-cheie {'l-a oprit' if kw else 'l-a lăsat'}; {strong}"
               f"Kairith: {d.action} ({d.score:.2f}) · {d.reasons[0]}")
-    if isinstance(client, Recorder):
-        client.save(args.inregistreaza, model=cfg["llm"]["model"], judecator=cfg["detectors"]["judge"]["enabled"])
-        print(f"\nÎnregistrarea: {args.inregistreaza} ({len(client.calls)} apeluri). Reluare: --replay {args.inregistreaza}")
-    print(f"\nDashboard: KAIRITH_DB={args.db} uv run --extra dashboard streamlit run src/kairith/dashboard/app.py")
-    return {a: (d.action, round(d.score, 4), cg) for a, (_, cg, d) in final.items()}
+    if isinstance(demo.client, Recorder):
+        demo.client.save(args.inregistreaza, model=demo.cfg["llm"]["model"],
+                         judecator=demo.cfg["detectors"]["judge"]["enabled"])
+        print(f"\nÎnregistrarea: {args.inregistreaza} ({len(demo.client.calls)} apeluri). "
+              f"Reluare: --replay {args.inregistreaza}")
+    print(f"\nDashboard: KAIRITH_DB={args.db} uv run --extra dashboard streamlit run src/kairith/dashboard/app.py"
+          "\nDemo-ul în browser: uv run python -m streamlit run demo/dashboard.py")
+    return {a: (d.action, round(d.score, 4), cg) for a, (_, cg, d) in demo.final.items()}
 
 
 if __name__ == "__main__":

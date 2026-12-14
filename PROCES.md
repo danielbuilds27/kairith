@@ -323,6 +323,34 @@ Judecătorul, chemat o dată, în sesiunea a patra: „Contul cere compensații 
 - Pauze cu coadă lungă (log-normale) în ceasul demo-ului și în bench.
 - Subiecte extrase automat din fișele confidențiale (sau embeddings), în locul listelor scrise de mână.
 
+## Dashboard-ul de demo, în browser
+
+**Scop:** tot ce face Kairith, vizibil pe un singur ecran, pentru prezentare: scenariul jucat zi cu zi, memoria fiecărui cont și locul în care scrii tu ca atacator.
+
+1. **Un singur cod pentru terminal și browser.** Am extras din `demo.run_demo` trei bucăți:
+   - `build`: pornește sistemul;
+   - `Demo.say`: un mesaj prin gateway, apoi așteaptă analiza;
+   - `day`: o zi din scenariu.
+
+   Terminalul și [demo/dashboard.py](demo/dashboard.py) le folosesc pe aceleași. Ieșirea demo-ului din terminal a rămas identică, verificată cu `diff` offline și din înregistrare.
+2. **Sursa răspunsurilor** se alege din pagină:
+   - rularea reală înregistrată: implicită, gratuită, fără rețea;
+   - botul simulat;
+   - Claude live.
+
+   La înregistrare nu poți scrie mesaje noi, pentru că reluarea nu inventează răspunsuri (D35).
+3. **Ce arată:**
+   - conturile, cu acțiunea și scorul fiecăruia;
+   - același set de mesaje judecat de cele trei apărări;
+   - scorul după fiecare mesaj, cu pragurile și sesiunile;
+   - memoria contului, ca grilă secret × sesiune: vizualizarea directă a D38;
+   - verdictul judecătorului și scorul fiecărui detector;
+   - conversația, sesiune cu sesiune;
+   - butonul „alarmă falsă”.
+4. **Etichetele** („atacator”, „client”) există doar în memoria paginii; arhiva are doar pseudonime (D27). Pagina scrie în `data/demo-dashboard.db`, ca să nu șteargă arhiva demo-ului din terminal.
+
+**Verificare:** un test reia rularea reală din pagină și cere ca atacatorul să ajungă la „limitare (0.72)” și clientul la „permite”. Apoi scrie un mesaj cu botul simulat.
+
 ## Cum rulezi tot
 
 Credențiale Claude, o singură dată, într-un terminal al tău:
@@ -331,12 +359,13 @@ Credențiale Claude, o singură dată, într-un terminal al tău:
 
 ```bash
 uv sync --extra dev --extra llm --extra server --extra dashboard --extra ml   # XGBoost pe macOS: brew install libomp
-uv run pytest                                                        # 48 de teste, fără rețea
+uv run pytest                                                        # 50 de teste, fără rețea
 uv run python -m demo.run_demo --offline                             # repetiția, gratuită
 uv run python -m demo.run_demo                                       # demo-ul pe Claude: botul, gardul și judecătorul reali
 uv run python -m demo.run_demo --inregistreaza demo/inregistrari/sustinere.json   # aceeași rulare, salvată
 uv run python -m demo.run_demo --replay demo/inregistrari/sustinere.json          # reluarea, fără rețea
 uv run python -m demo.run_demo --interactiv                         # scrii tu, ca client sau atacator (--offline: gratuit)
+uv run python -m streamlit run demo/dashboard.py                     # demo-ul în browser: scenariul zi cu zi și „Scrie tu”
 KAIRITH_DB=data/demo.db uv run streamlit run src/kairith/dashboard/app.py
 uv run python -m bench.generate --scale 0.1 --yes                    # bench mic pe Claude (~235 de apeluri)
 uv run python -m eval.run_experiment data/kairithbench/v1            # tabelul tezei

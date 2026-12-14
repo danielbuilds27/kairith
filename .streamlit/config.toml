@@ -1,0 +1,4 @@
+# Tema interfețelor Streamlit din proiect (dashboard-uri, demo, clasificare): albastrul primei serii din paleta
+# validată (clasificare/grafice.py), ca bara de progres și butoanele să nu se citească drept alarmă.
+[theme]
+primaryColor = "#257de0"
